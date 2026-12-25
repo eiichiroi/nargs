@@ -6,6 +6,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -88,7 +89,7 @@ TEST(Option, Errors) {
   EXPECT_EQ(error<Server>({"-p=1"}), "-p: expected int, got '=1'");
   EXPECT_EQ(error<Server>({"--bogus"}), "unknown option '--bogus'");
   EXPECT_EQ(error<Server>({"--bogus=1"}), "unknown option '--bogus'");
-  EXPECT_EQ(error<Server>({"--hos", "a"}), "unknown option '--hos'");
+  EXPECT_EQ(error<Server>({"--hos", "a"}), "unknown option '--hos', did you mean '--host'?");
   EXPECT_EQ(error<Server>({"-xp1"}), "unknown option '-x'");
   EXPECT_EQ(error<Server>({"-あ"}), "unknown option '-あ'");
   EXPECT_EQ(error<Server>({"--=1"}), "unknown option '--'");
@@ -98,6 +99,49 @@ TEST(Option, Errors) {
 TEST(Option, WholeMessage) {
   const auto server = parse<Server>({});
   EXPECT_EQ(server.error().message, "app: missing --host\nTry 'app --help' for more information.");
+}
+
+// ── Suggestions ──
+struct[[= nargs::Version("1.0")]] Similar {
+  std::string model = "";
+  std::string mode = "";
+  int max_turns = 1;
+  bool verbose = false;
+  bool color = true;
+  [[= nargs::positional]] std::string prompt = "";
+};
+
+// The suggested name, or "" if there is none
+std::string suggestion(const char* arg) {
+  const std::string message = error<Similar>({arg});
+  const std::string before = std::format("unknown option '{}'", arg);
+  if (message == before) return "";
+  const std::string middle = before + ", did you mean '";
+  if (!message.starts_with(middle) || !message.ends_with("'?")) return "unexpected: " + message;
+  return message.substr(middle.size(), message.size() - middle.size() - 2);
+}
+
+TEST(Suggestion, Typos) {
+  EXPECT_EQ(suggestion("--modl"), "--model");    // missing
+  EXPECT_EQ(suggestion("--modeel"), "--model");  // extra
+  EXPECT_EQ(suggestion("--nodel"), "--model");   // replaced
+  EXPECT_EQ(suggestion("--modle"), "--model");   // swapped
+  EXPECT_EQ(suggestion("--moed"), "--mode");     // the closer one of two
+  EXPECT_EQ(suggestion("--max_turns"), "--max-turns");
+  EXPECT_EQ(suggestion("--no-colour"), "--no-color");
+  EXPECT_EQ(suggestion("--hlep"), "--help");
+  EXPECT_EQ(suggestion("--vesrion"), "--version");
+}
+
+TEST(Suggestion, Abbreviations) {
+  EXPECT_EQ(suggestion("--verb"), "--verbose");
+  EXPECT_EQ(suggestion("--ver"), "");  // --verbose or --version
+}
+
+TEST(Suggestion, NothingSimilar) {
+  EXPECT_EQ(suggestion("--quiet"), "");
+  EXPECT_EQ(suggestion("--prompt"), "");  // positional
+  EXPECT_EQ(error<Similar>({"--=x"}), "unknown option '--'");
 }
 
 // ── Numbers ──
@@ -180,7 +224,7 @@ TEST(Enum, Names) {
 TEST(Name, ReplacesTheMemberName) {
   EXPECT_EQ(parse<Names>({"--class", "x"})->class_name, "x");
   EXPECT_EQ(error<Names>({"--class-name", "x"}), "unknown option '--class-name'");
-  EXPECT_EQ(error<Names>({"--other_effort", "low"}), "unknown option '--other_effort'");
+  EXPECT_EQ(error<Names>({"--other_effort", "low"}), "unknown option '--other_effort', did you mean '--other-effort'?");
 }
 
 // ── Repeated options ──
