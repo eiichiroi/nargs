@@ -5,7 +5,8 @@ English | [日本語](README.ja.md)
 A nano-sized command line parser for the next C++, in a single header built on C++26 static reflection.
 
 Write one plain struct, and get typed arguments and a help text from it, without macros or registration. Everything else
-is kept to a minimum, so that the header can be read from top to bottom.
+is kept to a minimum, so that the header can be read from top to bottom. [Design decisions](docs/design.md) explains the
+reasons behind the choices.
 
 > **Requires C++26 and GCC 16 or later.** Compile with `-std=c++26 -freflection`. Clang does not work yet, because it does
 > not support C++26 reflection.
@@ -210,14 +211,7 @@ cmake --build build -t format-check  # only check, fails if anything needs forma
 
 These targets exist when clang-format is found while configuring.
 
-The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html), with these exceptions,
-which njson shares apart from the last one:
-
-- C++26, because the library is built on reflection.
-- Functions, constants and enumerators are named as in the standard library (`parse`, `read_only`). The names of
-  enumerators are also what users type.
-- Files end in `.hpp` and `.cpp`, internals are in `detail`, and lines may have 120 columns.
-- `std::filesystem::path` is one of the supported types.
+The code follows the Google C++ Style Guide, with [a few exceptions](docs/design.md#code-style).
 
 ## Use from another CMake project
 
