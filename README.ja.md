@@ -65,6 +65,7 @@ Options:
 | `std::vector<T> include;` | `--include a --include b`。省略すると空 |
 | `bool verbose = false;` | `--verbose`。`--no-verbose` で取り消せる |
 | `Mode mode = Mode::read_only;` | `--mode read-only`。`enum` にある名前のどれか |
+| `std::variant<Run, Resume> command;` | `run ...` または `resume ...`。[コマンド](#コマンド)を参照 |
 
 `T` に使えるのは、整数、浮動小数点数、`std::string`、`std::filesystem::path`、`enum` です。名前の `_` は `-` に変わります。列挙子も同じです。
 
@@ -72,12 +73,64 @@ Options:
 
 | 注釈 | 効果 |
 | --- | --- |
-| `nargs::Help("...")` | メンバの説明。構造体に付けると、プログラム全体の説明になる |
+| `nargs::Help("...")` | メンバの説明。構造体に付けると、プログラム全体やコマンドの説明になる |
 | `nargs::Version("0.1.0")` | プログラムに `--version` を足す。構造体に付ける |
 | `nargs::Short('m')` | 短い名前 `-m` を足す |
 | `nargs::ValueName("file")` | ヘルプに出る値の名前を `--log <file>` のように指定する。付けなければ `<path>` のような型の名前 |
 | `nargs::positional` | 名前なしで渡す引数にする。順番に埋まり、`std::vector` は残りをすべて受け取る |
-| `nargs::Name("class")` | メンバや列挙子の名前を指定する。C++ で使えない名前に使う |
+| `nargs::Name("class")` | メンバ、列挙子、コマンドの構造体の名前を指定する。C++ で使えない名前に使う |
+
+### コマンド
+
+コマンドごとに、引数を持つ構造体を作ります。選ばれたコマンドは `std::variant` に入ります。
+
+```cpp
+struct [[=nargs::Help("Start a new session")]] Run {
+  [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
+  [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
+};
+
+struct [[=nargs::Help("Continue an earlier session")]] Resume {
+  [[=nargs::positional]] int id;
+};
+
+struct Args {
+  [[=nargs::Help("Print every event")]] bool verbose = false;
+  std::variant<Run, Resume> command;
+};
+
+int run(const Args& args, const Run& command);
+int run(const Args& args, const Resume& command);
+
+int main(int argc, char** argv) {
+  const auto args = nargs::parse<Args>(argc, argv);
+  if (!args) return args.error().print();
+  return std::visit([&](const auto& command) { return run(*args, command); }, args->command);
+}
+```
+
+```console
+$ sessions --help
+Usage: sessions [options] <command>
+
+Commands:
+  run     Start a new session
+  resume  Continue an earlier session
+
+Options:
+      --verbose  Print every event
+  -h, --help     Show this help
+
+Try 'sessions <command> --help' for more about a command.
+```
+
+- 名前は構造体の名前から決まります。`ListSessions` は `list-sessions` になります。
+- コマンドは必須です。省略できるようにするには、`std::optional<std::variant<...>>` にするか、既定値を書きます。
+- コマンド名より前のオプションは `Args` のもの、後のオプションはコマンドのものです。例: `sessions --verbose run "fix" -t5`
+- コマンドの構造体も `std::variant` を持てます。`git remote add` のような形に使います。
+- コマンドを持つ構造体に、位置引数は書けません。
+
+プログラム全体は [`examples/sessions.cpp`](examples/sessions.cpp) にあります。
 
 ### 書き方の規則
 
@@ -120,9 +173,9 @@ if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at l
 
 ### 制限
 
-- サブコマンド、環境変数、設定ファイル、シェル補完には対応していません。
+- 環境変数、設定ファイル、シェル補完には対応していません。
 - 省略形は使えません。`--verb` はエラーになり、候補として `--verbose` を出します。
-- 基底クラスと、入れ子の構造体には対応していません。
+- 基底クラスと、コマンド以外の入れ子の構造体には対応していません。
 - `--no-verbose` の形はすべてのフラグで使えますが、ヘルプに出るのは、既定で有効なフラグだけです。
 - Clang は C++26 のリフレクションに未対応のため、コンパイルできません。
 

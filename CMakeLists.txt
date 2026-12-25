@@ -27,7 +27,7 @@ if(NARGS_INSTALL)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/nargsConfigVersion.cmake DESTINATION ${NARGS_CMAKE_DIR})
 endif()
 
-option(NARGS_BUILD_TESTS "Build the nargs tests and example" ${PROJECT_IS_TOP_LEVEL})
+option(NARGS_BUILD_TESTS "Build the nargs tests and examples" ${PROJECT_IS_TOP_LEVEL})
 if(NARGS_BUILD_TESTS)
   enable_testing()
 
@@ -74,12 +74,25 @@ if(NARGS_BUILD_TESTS)
   nargs_compile_error(POSITIONAL_WITH_SHORT_NAME "x: a positional argument cannot have a short name")
   nargs_compile_error(POSITIONAL_AFTER_VECTOR "x: all already takes all the rest")
   nargs_compile_error(REQUIRED_AFTER_OPTIONAL "y: a required argument cannot follow x, which is optional")
+  nargs_compile_error(SAME_COMMAND "command: two commands have the same name, run")
+  nargs_compile_error(BAD_COMMAND_NAME "command: the name of a command cannot be used")
+  nargs_compile_error(COMMAND_NOT_A_STRUCT "command: every command has to be a plain struct")
+  nargs_compile_error(VECTOR_OF_COMMANDS "commands: this type of member is not supported")
+  nargs_compile_error(TWO_COMMAND_MEMBERS "other: command already holds the commands")
+  nargs_compile_error(COMMAND_WITH_POSITIONAL "command: a struct with commands cannot have positional arguments")
+  nargs_compile_error(ANNOTATION_ON_COMMANDS "command: annotations belong on the structs of the commands")
+  nargs_compile_error(MISTAKE_IN_COMMAND "command: run: help: --help is already used by nargs")
 
-  # The example is built and run as a test to keep it working.
+  # The examples are built and run as tests to keep them working.
   add_executable(agent examples/agent.cpp)
   target_link_libraries(agent PRIVATE nargs::nargs)
   target_compile_options(agent PRIVATE -Wall -Wextra)
   add_test(NAME agent COMMAND agent "fix the bug" --model demo)
+
+  add_executable(sessions examples/sessions.cpp)
+  target_link_libraries(sessions PRIVATE nargs::nargs)
+  target_compile_options(sessions PRIVATE -Wall -Wextra)
+  add_test(NAME sessions COMMAND sessions --verbose run "fix the bug")
 endif()
 
 # Developer targets: "format" rewrites the sources, "format-check" only fails if they need formatting.
