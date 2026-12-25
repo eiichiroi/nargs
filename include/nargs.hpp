@@ -91,6 +91,12 @@ struct Short {
   consteval explicit Short(char c) : letter(c) {}
 };
 
+// Names the value of an option in the help: --log <file> instead of --log <path>
+struct ValueName {
+  const char* text;
+  consteval ValueName(std::string_view s) : text(std::define_static_string(s)) {}
+};
+
 // Sets the name on the command line, for names that C++ does not allow. Works on members and enumerators.
 struct Name {
   const char* text;
@@ -208,6 +214,8 @@ consteval auto members() {
     static_assert(is_flag<m> || Value<MemberValue<m>>, "nargs: this type of member is not supported");
     static_assert(!name.empty() && name[0] != '-' && !name.contains('='), "nargs: this name cannot be used");
     static_assert(!annotation<Version>(m), "nargs: the version belongs on the struct");
+    static_assert(!annotation<ValueName>(m) || !(is_flag<m> || is_positional(m)),
+                  "nargs: only an option with a value can have a value name");
     if constexpr (is_positional(m)) {
       static_assert(!is_flag<m>, "nargs: a bool cannot be positional");
       static_assert(!annotation<Short>(m), "nargs: a positional argument cannot have a short name");
@@ -357,7 +365,8 @@ std::string help(std::string_view program) {
       std::string option = std::format("--{}", name);
       std::string letter = short_name(m) ? std::format("-{}, ", short_name(m)) : "    ";
       if constexpr (!is_flag<m>) {
-        option += std::format(" <{}>", type_name<MemberValue<m>>());
+        constexpr auto value_name = annotation<ValueName>(m);
+        option += std::format(" <{}>", value_name ? value_name->text : type_name<MemberValue<m>>());
       } else if (defaults.[:m:]) {  // show the form that changes something. The short name would not.
         option = std::format("--{}", negated_name(m));
         letter = "    ";

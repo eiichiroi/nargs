@@ -78,6 +78,7 @@ becomes `-`, in enumerators too.
 | `nargs::Help("...")` | Describes a member, or the whole program when it is on the struct |
 | `nargs::Version("0.1.0")` | Adds `--version` to the program. Goes on the struct |
 | `nargs::Short('m')` | Adds a short name, `-m` |
+| `nargs::ValueName("file")` | Names the value in the help, as in `--log <file>`. The default is the type, `<path>` |
 | `nargs::positional` | Takes an argument without a name. They are filled in order, and a `std::vector` takes all the rest |
 | `nargs::Name("class")` | Sets the name, for members and enumerators. Use it for names that C++ does not allow |
 

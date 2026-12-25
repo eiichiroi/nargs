@@ -276,6 +276,23 @@ TEST(Help, WinsOverMissingArguments) {
   EXPECT_EQ(error<Everything>({"--bogus", "--help"}), "unknown option '--bogus'");  // the first one counts
 }
 
+struct ValueNames {
+  [[= nargs::ValueName("url")]] std::string host;
+  [[ = nargs::Short('H'), = nargs::ValueName("name:value"), = nargs::Help("Header to send") ]] Strings header;
+  [[= nargs::ValueName("seconds")]] int timeout = 30;
+};
+
+TEST(Help, ValueName) {
+  EXPECT_EQ(help<ValueNames>(), R"(Usage: app --host <url> [options]
+
+Options:
+      --host <url>
+  -H, --header <name:value>  Header to send
+      --timeout <seconds>    (default: 30)
+  -h, --help                 Show this help)");
+  EXPECT_EQ(error<ValueNames>({"--timeout=x"}), "--timeout: expected int, got 'x'");  // only the help changes
+}
+
 // ── Version ──
 struct[[= nargs::Version("1.2.3")]] Versioned {
   std::string model;

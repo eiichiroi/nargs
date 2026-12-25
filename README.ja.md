@@ -75,6 +75,7 @@ Options:
 | `nargs::Help("...")` | メンバの説明。構造体に付けると、プログラム全体の説明になる |
 | `nargs::Version("0.1.0")` | プログラムに `--version` を足す。構造体に付ける |
 | `nargs::Short('m')` | 短い名前 `-m` を足す |
+| `nargs::ValueName("file")` | ヘルプに出る値の名前を `--log <file>` のように指定する。付けなければ `<path>` のような型の名前 |
 | `nargs::positional` | 名前なしで渡す引数にする。順番に埋まり、`std::vector` は残りをすべて受け取る |
 | `nargs::Name("class")` | メンバや列挙子の名前を指定する。C++ で使えない名前に使う |
 

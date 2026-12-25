@@ -15,7 +15,7 @@ struct[[ = nargs::Help("Run a coding agent in the current directory"), = nargs::
   [[ = nargs::Short('m'), = nargs::Help("Model to use") ]] std::string model;
   [[ = nargs::Short('t'), = nargs::Help("Most turns to run") ]] int max_turns = 20;
   [[= nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
-  [[= nargs::Help("Log file")]] std::optional<std::filesystem::path> log;
+  [[ = nargs::ValueName("file"), = nargs::Help("Where to write the log") ]] std::optional<std::filesystem::path> log;
   [[ = nargs::Short('v'), = nargs::Help("Print every event") ]] bool verbose = false;
   [[= nargs::Help("Print without colors")]] bool color = true;
 };
