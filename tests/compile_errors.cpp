@@ -1,6 +1,8 @@
 // Mistakes in the struct that have to be compile errors. CMakeLists.txt compiles this file once for each case, with the
 // name of the case defined, and checks the message.
 #include <optional>
+#include <string>
+#include <variant>
 #include <vector>
 
 #include "nargs.hpp"
@@ -94,6 +96,50 @@ struct Args {
 struct Args {
   [[= nargs::positional]] int x = 1;
   [[= nargs::positional]] int y;
+};
+#elif defined(SAME_COMMAND)
+struct Run {};
+struct[[= nargs::Name("run")]] Start {};
+struct Args {
+  std::variant<Run, Start> command;
+};
+#elif defined(BAD_COMMAND_NAME)
+struct[[= nargs::Name("-run")]] Run {};
+struct Args {
+  std::variant<Run> command;
+};
+#elif defined(COMMAND_NOT_A_STRUCT)
+struct Args {
+  std::variant<int, std::string> command;
+};
+#elif defined(VECTOR_OF_COMMANDS)
+struct Run {};
+struct Args {
+  std::vector<std::variant<Run>> commands;
+};
+#elif defined(TWO_COMMAND_MEMBERS)
+struct Run {};
+struct Args {
+  std::variant<Run> command;
+  std::variant<Run> other;
+};
+#elif defined(COMMAND_WITH_POSITIONAL)
+struct Run {};
+struct Args {
+  std::variant<Run> command;
+  [[= nargs::positional]] int x;
+};
+#elif defined(ANNOTATION_ON_COMMANDS)
+struct Run {};
+struct Args {
+  [[= nargs::Help("What to do")]] std::variant<Run> command;
+};
+#elif defined(MISTAKE_IN_COMMAND)
+struct Run {
+  bool help;
+};
+struct Args {
+  std::variant<Run> command;
 };
 #endif
 

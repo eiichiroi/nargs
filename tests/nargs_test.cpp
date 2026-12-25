@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -378,6 +379,121 @@ TEST(Help, ShortNameCanBeTaken) {
 Options:
   -h, --host <string>  (default: localhost)
       --help           Show this help)");
+}
+
+// ── Commands ──
+struct[[= nargs::Help("Start a new session")]] Start {
+  [[= nargs::positional]] std::string prompt;
+  [[= nargs::Short('t')]] int max_turns = 20;
+  bool verbose = false;
+};
+struct ListSessions {};
+struct[[ = nargs::Name("rm"), = nargs::Help("Delete a session") ]] Remove {
+  [[= nargs::positional]] std::vector<int> ids;
+};
+using Command = std::variant<Start, ListSessions, Remove>;
+
+struct[[= nargs::Version("1.2")]] Agent {
+  bool verbose = false;
+  std::string model;
+  Command command;
+};
+
+TEST(Command, Chosen) {
+  const auto start = parse<Agent>({"--model=a", "start", "fix", "-t5"});
+  ASSERT_TRUE(start) << start.error().message;
+  EXPECT_EQ(start->model, "a");
+  EXPECT_EQ(std::get<Start>(start->command).prompt, "fix");
+  EXPECT_EQ(std::get<Start>(start->command).max_turns, 5);
+
+  EXPECT_TRUE(std::holds_alternative<ListSessions>(parse<Agent>({"--model=a", "list-sessions"})->command));
+  EXPECT_EQ(std::get<Remove>(parse<Agent>({"--model=a", "rm", "1", "2"})->command).ids, (Ints{1, 2}));
+}
+
+TEST(Command, OptionsBelongToTheStructBeforeThem) {
+  const auto before = parse<Agent>({"--verbose", "--model=a", "start", "fix"});
+  EXPECT_TRUE(before->verbose);
+  EXPECT_FALSE(std::get<Start>(before->command).verbose);
+
+  const auto after = parse<Agent>({"--model=a", "start", "fix", "--verbose"});
+  EXPECT_FALSE(after->verbose);
+  EXPECT_TRUE(std::get<Start>(after->command).verbose);
+
+  EXPECT_EQ(parse<Agent>({"start", "fix", "--model=a"}).error().message,
+            "app start: unknown option '--model'\nTry 'app start --help' for more information.");
+}
+
+TEST(Command, DoubleDash) {
+  EXPECT_EQ(std::get<Start>(parse<Agent>({"--model=a", "--", "start", "fix"})->command).prompt, "fix");
+  EXPECT_EQ(std::get<Start>(parse<Agent>({"--model=a", "start", "--", "--fix"})->command).prompt, "--fix");
+}
+
+TEST(Command, Errors) {
+  EXPECT_EQ(error<Agent>({"--model=a"}), "missing <command>");
+  EXPECT_EQ(error<Agent>({"list-sessions"}), "missing --model");
+  EXPECT_EQ(error<Agent>({"--model=a", "strat"}), "unknown command 'strat', did you mean 'start'?");
+  EXPECT_EQ(error<Agent>({"--model=a", "deploy"}), "unknown command 'deploy'");
+  EXPECT_EQ(error<Agent>({"--model=a", ""}), "unknown command ''");
+  EXPECT_TRUE(parse<Agent>({"start"}).error().message.starts_with("app start: missing <prompt>\n"));
+  EXPECT_TRUE(parse<Agent>({"list-sessions", "x"}).error().message.starts_with("app list-sessions: unexpected"));
+}
+
+struct MaybeCommand {
+  std::optional<Command> command;
+};
+struct DefaultCommand {
+  Command command = Start{.prompt = "hello"};
+};
+
+TEST(Command, CanBeLeftOut) {
+  EXPECT_FALSE(parse<MaybeCommand>({})->command);
+  EXPECT_EQ(std::get<Start>(*parse<MaybeCommand>({"start", "fix"})->command).prompt, "fix");
+  EXPECT_EQ(std::get<Start>(parse<DefaultCommand>({})->command).prompt, "hello");
+  EXPECT_EQ(error<MaybeCommand>({"strat"}), "unknown command 'strat', did you mean 'start'?");
+  EXPECT_TRUE(help<MaybeCommand>().starts_with("Usage: app [options] [<command>]\n"));
+}
+
+TEST(Command, Help) {
+  EXPECT_EQ(help<Agent>(), R"(Usage: app --model <string> [options] <command>
+
+Commands:
+  start          Start a new session
+  list-sessions
+  rm             Delete a session
+
+Options:
+      --verbose
+      --model <string>
+  -h, --help            Show this help
+      --version         Show the version
+
+Try 'app <command> --help' for more about a command.)");
+  EXPECT_EQ(help<Agent>({"rm", "--help"}), R"(Usage: app rm [options] [<ids>...]
+
+Delete a session
+
+Arguments:
+  <ids>...
+
+Options:
+  -h, --help  Show this help)");
+}
+
+struct Add {
+  [[= nargs::positional]] std::string url;
+};
+struct Remote {
+  std::variant<Add, ListSessions> action;
+};
+struct Git {
+  std::variant<Remote, Start> command;
+};
+
+TEST(Command, Nested) {
+  const auto git = parse<Git>({"remote", "add", "x"});
+  EXPECT_EQ(std::get<Add>(std::get<Remote>(git->command).action).url, "x");
+  EXPECT_TRUE(parse<Git>({"remote", "add"}).error().message.starts_with("app remote add: missing <url>\n"));
+  EXPECT_TRUE(help<Git>({"remote", "-h"}).starts_with("Usage: app remote [options] <command>\n"));
 }
 
 // ── Program name and output ──

@@ -67,6 +67,7 @@ The type of a member and its default value decide what kind of argument it is.
 | `std::vector<T> include;` | `--include a --include b`, empty when it is left out |
 | `bool verbose = false;` | `--verbose`, or `--no-verbose` to turn it off again |
 | `Mode mode = Mode::read_only;` | `--mode read-only`, one of the names in the `enum` |
+| `std::variant<Run, Resume> command;` | `run ...` or `resume ...`, see [Commands](#commands) |
 
 `T` is an integer, a floating-point number, a `std::string`, a `std::filesystem::path` or an `enum`. The `_` in a name
 becomes `-`, in enumerators too.
@@ -75,12 +76,64 @@ becomes `-`, in enumerators too.
 
 | Annotation | Effect |
 | --- | --- |
-| `nargs::Help("...")` | Describes a member, or the whole program when it is on the struct |
+| `nargs::Help("...")` | Describes a member, or the whole program or command when it is on the struct |
 | `nargs::Version("0.1.0")` | Adds `--version` to the program. Goes on the struct |
 | `nargs::Short('m')` | Adds a short name, `-m` |
 | `nargs::ValueName("file")` | Names the value in the help, as in `--log <file>`. The default is the type, `<path>` |
 | `nargs::positional` | Takes an argument without a name. They are filled in order, and a `std::vector` takes all the rest |
-| `nargs::Name("class")` | Sets the name, for members and enumerators. Use it for names that C++ does not allow |
+| `nargs::Name("class")` | Sets the name, for members, enumerators and the structs of commands. Use it for names that C++ does not allow |
+
+### Commands
+
+Each command is a struct with its own arguments, and a `std::variant` holds the one that was chosen.
+
+```cpp
+struct [[=nargs::Help("Start a new session")]] Run {
+  [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
+  [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
+};
+
+struct [[=nargs::Help("Continue an earlier session")]] Resume {
+  [[=nargs::positional]] int id;
+};
+
+struct Args {
+  [[=nargs::Help("Print every event")]] bool verbose = false;
+  std::variant<Run, Resume> command;
+};
+
+int run(const Args& args, const Run& command);
+int run(const Args& args, const Resume& command);
+
+int main(int argc, char** argv) {
+  const auto args = nargs::parse<Args>(argc, argv);
+  if (!args) return args.error().print();
+  return std::visit([&](const auto& command) { return run(*args, command); }, args->command);
+}
+```
+
+```console
+$ sessions --help
+Usage: sessions [options] <command>
+
+Commands:
+  run     Start a new session
+  resume  Continue an earlier session
+
+Options:
+      --verbose  Print every event
+  -h, --help     Show this help
+
+Try 'sessions <command> --help' for more about a command.
+```
+
+- The name comes from the struct: `ListSessions` becomes `list-sessions`.
+- The command is required. Use `std::optional<std::variant<...>>` or a default value if it may be left out.
+- Options before the name belong to `Args`, and those after it to the command: `sessions --verbose run "fix" -t5`.
+- A command can hold a `std::variant` too, for commands such as `git remote add`.
+- A struct with commands cannot have positional arguments.
+
+[`examples/sessions.cpp`](examples/sessions.cpp) is the whole program.
 
 ### Syntax
 
@@ -127,9 +180,9 @@ positional argument after an optional one. The message names the member, as in
 
 ### Limitations
 
-- No subcommands, environment variables, configuration files or shell completion.
+- No environment variables, configuration files or shell completion.
 - No abbreviations: `--verb` is an error that suggests `--verbose`.
-- Base classes and nested structs are not supported.
+- Base classes are not supported, and neither are nested structs other than commands.
 - `--no-verbose` works for every flag, but the help shows it only for flags that are on by default.
 - Clang does not compile it, because it does not support C++26 reflection.
 

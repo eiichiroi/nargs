@@ -23,12 +23,13 @@
 //   - std::vector<T> include;      an option that can be repeated
 //   - bool verbose = false;        a flag, --verbose. --no-verbose turns it off again.
 //   - enum class members           the names of the enumerators are the only values allowed
+//   - std::variant<Run, Stop> c;   the commands run and stop. Each struct holds the arguments after its name.
 //
 // What annotations add:
-//   - Help("...")        describes a member, or the whole program on the struct itself
+//   - Help("...")        describes a member, or the whole program or command on the struct itself
 //   - Version("1.0")     adds --version, on the struct itself
 //   - Short('n')         a short name, -n
-//   - Name("class")      a name that C++ does not allow, for members and enumerators
+//   - Name("class")      a name that C++ does not allow, for members, enumerators and the structs of commands
 //   - ValueName("file")  names the value in the help, as in --log <file>
 //   - positional         takes an argument without a name, in the order of declaration
 //
@@ -63,6 +64,7 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace nargs {
@@ -81,7 +83,7 @@ struct Error {
 
 // ───────────────────────────── Annotations ─────────────────────────────
 
-// Describes a member in the help. On the struct itself, describes the whole program.
+// Describes a member in the help. On the struct itself, describes the whole program or command.
 struct Help {
   const char* text;
   consteval Help(std::string_view s) : text(std::define_static_string(s)) {}
@@ -105,7 +107,8 @@ struct ValueName {
   consteval ValueName(std::string_view s) : text(std::define_static_string(s)) {}
 };
 
-// Sets the name on the command line, for names that C++ does not allow. Works on members and enumerators.
+// Sets the name on the command line, for names that C++ does not allow. Works on members,
+// enumerators and the structs of commands.
 struct Name {
   const char* text;
   consteval Name(std::string_view s) : text(std::define_static_string(s)) {}
@@ -130,6 +133,8 @@ template <class T>
 concept Optional = is_specialization<T>(^^std::optional);
 template <class T>
 concept Vector = is_specialization<T>(^^std::vector);
+template <class T>
+concept Variant = is_specialization<T>(^^std::variant);
 template <class T>
 concept Enum = std::is_enum_v<T>;
 template <class T>
@@ -163,6 +168,9 @@ inline constexpr bool is_repeated = Vector<MemberType<Member>>;
 template <std::meta::info Member>
 inline constexpr bool is_required = !is_flag<Member> && !is_repeated<Member> && !Optional<MemberType<Member>> &&
                                     !std::meta::has_default_member_initializer(Member);
+// Whether the member holds the command that was chosen
+template <std::meta::info Member>
+inline constexpr bool is_command = Variant<MemberValue<Member>> && !is_repeated<Member>;
 
 // ───────────────────────────── Reading the struct ─────────────────────────────
 
@@ -173,6 +181,10 @@ consteval std::optional<Note> annotation(std::meta::info entity) {
 }
 
 consteval bool is_positional(std::meta::info member) { return annotation<Positional>(member).has_value(); }
+
+// Whether the member is set with a name after "-" or "--"
+template <std::meta::info Member>
+inline constexpr bool is_option = !is_positional(Member) && !is_command<Member>;
 
 consteval char short_name(std::meta::info member) {
   const auto note = annotation<Short>(member);
@@ -192,6 +204,18 @@ consteval std::string_view cli_name(std::meta::info entity) {
   return std::define_static_string(name);
 }
 
+// Name of a command, from the name of its struct: ListSessions becomes list-sessions
+consteval std::string_view command_name(std::meta::info type) {
+  if (const auto note = annotation<Name>(type)) return note->text;
+  std::string name;
+  for (char c : std::meta::identifier_of(type)) {
+    const bool upper = c >= 'A' && c <= 'Z';
+    if (upper && !name.empty()) name += '-';
+    name += upper ? static_cast<char>(c - 'A' + 'a') : c;
+  }
+  return std::define_static_string(name);
+}
+
 // Joins the parts at compile time. GCC 16 with -fsanitize=undefined rejects std::string(part) here.
 consteval std::string_view join(std::initializer_list<std::string_view> parts) {
   std::string text;
@@ -202,7 +226,7 @@ consteval std::string_view join(std::initializer_list<std::string_view> parts) {
 // Name that turns a flag off: verbose becomes no-verbose
 consteval std::string_view negated_name(std::meta::info member) { return join({"no-", cli_name(member)}); }
 
-// Members of a struct and enumerators of an enum, as static arrays that template for can iterate
+// Members of a struct, enumerators of an enum and structs in a variant, as static arrays that template for can iterate
 template <class T>
 consteval auto members() {
   return std::define_static_array(std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
@@ -210,6 +234,11 @@ consteval auto members() {
 template <Enum E>
 consteval auto enumerators() {
   return std::define_static_array(std::meta::enumerators_of(^^E));
+}
+
+template <Variant V>
+consteval auto command_types() {
+  return std::define_static_array(std::meta::template_arguments_of(std::meta::dealias(^^V)));
 }
 
 template <class T>
@@ -222,11 +251,18 @@ template <class T>
 constexpr std::vector<std::string_view> long_names() {
   std::vector<std::string_view> names;
   template for (constexpr auto m : members<T>()) {
-    if constexpr (!is_positional(m)) names.push_back(cli_name(m));
+    if constexpr (is_option<m>) names.push_back(cli_name(m));
     if constexpr (is_flag<m>) names.push_back(negated_name(m));
   }
   names.push_back("help");
   if (annotation<Version>(^^T)) names.push_back("version");
+  return names;
+}
+
+template <Variant V>
+constexpr std::vector<std::string_view> command_names() {
+  std::vector<std::string_view> names;
+  template for (constexpr auto c : command_types<V>()) names.push_back(command_name(c));
   return names;
 }
 
@@ -241,6 +277,11 @@ consteval std::string_view find_member_mistake() {
   const std::string_view name = cli_name(Member);
   const char letter = short_name(Member);
 
+  if (is_command<Member>) {
+    const bool annotated = positional || annotation<Help>(Member) || annotation<Short>(Member) ||
+                           annotation<Name>(Member) || annotation<ValueName>(Member) || annotation<Version>(Member);
+    return annotated ? "annotations belong on the structs of the commands" : "";
+  }
   if (!is_flag<Member> && !Value<MemberValue<Member>>) return "this type of member is not supported";
   if (name.empty() || name[0] == '-' || name.contains('=')) return "this name cannot be used";
   if (annotation<Version>(Member)) return "the version belongs on the struct";
@@ -263,9 +304,31 @@ consteval std::string_view find_member_mistake() {
 }
 
 template <class T>
+consteval std::string_view find_mistake();
+
+// Mistakes in the commands of a variant, and in their structs
+template <Variant V>
+consteval std::string_view find_command_mistake() {
+  std::vector<std::string_view> names;
+  template for (constexpr auto c : command_types<V>()) {
+    if constexpr (!std::meta::is_class_type(c) || !std::meta::is_aggregate_type(c)) {
+      return "every command has to be a plain struct";
+    } else {
+      const std::string_view name = command_name(c);
+      if (name.empty() || name[0] == '-') return "the name of a command cannot be used";
+      if (std::ranges::contains(names, name)) return join({"two commands have the same name, ", name});
+      names.push_back(name);
+      const std::string_view mistake = find_mistake<typename[:c:]>();
+      if (!mistake.empty()) return join({name, ": ", mistake});
+    }
+  }
+  return "";
+}
+
+template <class T>
 consteval std::string_view find_mistake() {
   if (!std::meta::bases_of(^^T, std::meta::access_context::unchecked()).empty()) {
-    return "nargs: base classes are not supported";
+    return "base classes are not supported";
   }
 
   struct UsedName {
@@ -276,16 +339,28 @@ consteval std::string_view find_mistake() {
   if (annotation<Version>(^^T)) used.push_back({"--version", "nargs"});
   std::string_view optional;  // the last positional argument that can be left out
   std::string_view repeated;  // the positional vector
+  std::string_view command;   // the variant of commands
 
   template for (constexpr auto m : members<T>()) {
     const std::string_view member = std::meta::identifier_of(m);
     const std::string_view mistake = find_member_mistake<m>();
-    if (!mistake.empty()) return join({"nargs: ", member, ": ", mistake});
+    if (!mistake.empty()) return join({member, ": ", mistake});
+
+    if constexpr (is_command<m>) {
+      if (!command.empty()) return join({member, ": ", command, " already holds the commands"});
+      if (std::ranges::any_of(members<T>(), is_positional)) {
+        return join({member, ": a struct with commands cannot have positional arguments"});
+      }
+      const std::string_view inner = find_command_mistake<MemberValue<m>>();
+      if (!inner.empty()) return join({member, ": ", inner});
+      command = member;
+      continue;
+    }
 
     if (is_positional(m)) {
-      if (!repeated.empty()) return join({"nargs: ", member, ": ", repeated, " already takes all the rest"});
+      if (!repeated.empty()) return join({member, ": ", repeated, " already takes all the rest"});
       if (is_required<m> && !optional.empty()) {
-        return join({"nargs: ", member, ": a required argument cannot follow ", optional, ", which is optional"});
+        return join({member, ": a required argument cannot follow ", optional, ", which is optional"});
       }
       if (!is_required<m>) optional = member;
       if (is_repeated<m>) repeated = member;
@@ -297,7 +372,7 @@ consteval std::string_view find_mistake() {
     if (annotation<Short>(m)) names.push_back(join({"-", std::string_view(&annotation<Short>(m)->letter, 1)}));
     for (std::string_view name : names) {
       const auto same = std::ranges::find(used, name, &UsedName::name);
-      if (same != used.end()) return join({"nargs: ", member, ": ", name, " is already used by ", same->user});
+      if (same != used.end()) return join({member, ": ", name, " is already used by ", same->user});
       used.push_back({name, member});
     }
   }
@@ -422,21 +497,29 @@ std::string help(std::string_view program) {
   std::string required;     // options for the first line
   std::string positionals;  // arguments for the first line
   std::vector<HelpRow> arguments;
+  std::vector<HelpRow> commands;
   std::vector<HelpRow> options;
 
   template for (constexpr auto m : members<T>()) {
-    const std::string right = description<m>(defaults.[:m:]);
-    if constexpr (is_positional(m)) {
+    if constexpr (is_command<m>) {
+      positionals = is_required<m> ? " <command>" : " [<command>]";
+      template for (constexpr auto c : command_types<MemberValue<m>>()) {
+        constexpr std::string_view name = command_name(c);
+        constexpr std::string_view text = help_text(c);
+        commands.push_back({std::string(name), std::string(text)});
+      }
+    } else if constexpr (is_positional(m)) {
       const std::string left = std::format("<{}>{}", cli_name(m), is_repeated<m> ? "..." : "");
       positionals += is_required<m> ? " " + left : std::format(" [{}]", left);
-      arguments.push_back({left, right});
+      arguments.push_back({left, description<m>(defaults.[:m:])});
     } else {
       bool on_by_default = false;
       if constexpr (is_flag<m>) on_by_default = defaults.[:m:];
       const std::string option = option_syntax<m>(on_by_default);
       const char letter = on_by_default ? '\0' : short_name(m);  // the short name only turns a flag on
       if (is_required<m>) required += " " + option;
-      options.push_back({letter ? std::format("-{}, {}", letter, option) : "    " + option, right});
+      const std::string left = letter ? std::format("-{}, {}", letter, option) : "    " + option;
+      options.push_back({left, description<m>(defaults.[:m:])});
     }
   }
   options.push_back({has_short_name<T>('h') ? "    --help" : "-h, --help", "Show this help"});
@@ -445,7 +528,10 @@ std::string help(std::string_view program) {
   std::string out = std::format("Usage: {}{} [options]{}", program, required, positionals);
   if (!help_text(^^T).empty()) out += std::format("\n\n{}", help_text(^^T));
   if (!arguments.empty()) out += format_rows("Arguments", arguments);
-  return out + format_rows("Options", options);
+  if (!commands.empty()) out += format_rows("Commands", commands);
+  out += format_rows("Options", options);
+  if (!commands.empty()) out += std::format("\n\nTry '{} <command> --help' for more about a command.", program);
+  return out;
 }
 
 // ───────────────────────────── Suggestions ─────────────────────────────
@@ -493,7 +579,7 @@ inline std::string_view closest_name(std::string_view text, const std::vector<st
 template <class T>
 class Parser {
  public:
-  Parser(std::string_view program, std::span<const char* const> args) : program_(program), args_(args) {}
+  Parser(std::string program, std::span<const char* const> args) : program_(std::move(program)), args_(args) {}
 
   std::expected<T, Error> parse() {
     if (!parse_all()) return std::unexpected(std::move(error_));
@@ -563,11 +649,34 @@ class Parser {
 
   bool parse_positional(std::string_view arg) {
     template for (constexpr auto m : members<T>()) {
-      if constexpr (is_positional(m)) {
+      if constexpr (is_command<m>) {
+        return parse_command<m>(arg);
+      } else if constexpr (is_positional(m)) {
         if (is_repeated<m> || !given<m>()) return store<m>(std::format("<{}>", cli_name(m)), arg);
       }
     }
     return fail(std::format("unexpected argument '{}'", arg));
+  }
+
+  // Everything after the name belongs to the command, so a parser for its struct reads the rest
+  template <std::meta::info Member>
+  bool parse_command(std::string_view name) {
+    using Commands = MemberValue<Member>;
+    template for (constexpr auto c : command_types<Commands>()) {
+      if (name != command_name(c)) continue;
+      auto command = Parser<typename[:c:]>(std::format("{} {}", program_, name), args_.subspan(next_)).parse();
+      if (!command) {
+        error_ = std::move(command.error());
+        return false;
+      }
+      out_.[:Member:] = std::move(*command);
+      given<Member>() = true;
+      next_ = args_.size();
+      return true;
+    }
+    const std::string_view closest = closest_name(name, command_names<Commands>());
+    if (closest.empty()) return fail(std::format("unknown command '{}'", name));
+    return fail(std::format("unknown command '{}', did you mean '{}'?", name, closest));
   }
 
   // "name" or "name=value"
@@ -578,7 +687,7 @@ class Parser {
     if (name.size() < option.size()) attached = option.substr(name.size() + 1);
 
     template for (constexpr auto m : members<T>()) {
-      if constexpr (is_positional(m)) {
+      if constexpr (!is_option<m>) {
         continue;
       } else if constexpr (is_flag<m>) {
         const bool on = name == cli_name(m);
@@ -618,7 +727,7 @@ class Parser {
         out_.[:m:] = true;
         letters = rest;
         return true;
-      } else if constexpr (!is_positional(m)) {
+      } else if constexpr (is_option<m>) {
         letters = {};
         return store_option<m>(label, rest.empty() ? std::nullopt : std::optional(rest));
       }
@@ -632,12 +741,13 @@ class Parser {
   bool check_required() {
     template for (constexpr auto m : members<T>()) {
       if (!is_required<m> || given<m>()) continue;
+      if (is_command<m>) return fail("missing <command>");
       return fail(std::format(is_positional(m) ? "missing <{}>" : "missing --{}", cli_name(m)));
     }
     return true;
   }
 
-  std::string_view program_;
+  std::string program_;  // followed by the names of the commands, as in "agent run"
   std::span<const char* const> args_;
   size_t next_ = 0;
   std::array<bool, members<T>().size()> given_{};  // which members have a value from the command line
@@ -652,7 +762,7 @@ template <class T>
   requires std::is_aggregate_v<T> && std::default_initializable<T>
 std::expected<T, Error> parse(int argc, const char* const* argv) {
   constexpr std::string_view mistake = detail::find_mistake<T>();
-  static_assert(mistake.empty(), mistake);
+  static_assert(mistake.empty(), detail::join({"nargs: ", mistake}));
 
   std::span<const char* const> args(argv, argc > 0 ? static_cast<size_t>(argc) : 0);
   std::string_view program = "program";
@@ -661,7 +771,9 @@ std::expected<T, Error> parse(int argc, const char* const* argv) {
     program.remove_prefix(program.rfind('/') + 1);  // all of it is kept if there is no '/'
     args = args.subspan(1);
   }
-  if constexpr (mistake.empty()) return detail::Parser<T>(program, args).parse();  // or else more errors would follow
+  if constexpr (mistake.empty()) {  // or else more errors would follow
+    return detail::Parser<T>(std::string(program), args).parse();
+  }
 }
 
 }  // namespace nargs
