@@ -16,17 +16,17 @@
 enum class Mode { read_only, workspace_write };
 
 struct [[=nargs::Help("Run a coding agent in the current directory")]] Args {
-    [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
-    [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
-    [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
-    [[=nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
-    [[=nargs::Short('v'), =nargs::Help("Print every event")]] bool verbose = false;
+  [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
+  [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
+  [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
+  [[=nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
+  [[=nargs::Short('v'), =nargs::Help("Print every event")]] bool verbose = false;
 };
 
 int main(int argc, char** argv) {
-    const auto args = nargs::parse<Args>(argc, argv);
-    if (!args) return args.error().print();
-    std::println("{} {}", args->model, args->max_turns);
+  const auto args = nargs::parse<Args>(argc, argv);
+  if (!args) return args.error().print();
+  std::println("{} {}", args->model, args->max_turns);
 }
 ```
 
@@ -129,6 +129,14 @@ ctest --test-dir build --output-on-failure
 ## 整形
 
 コミットの前に clang-format(18 以降)で整形してください。スタイルは `.clang-format` にあります。
+
+コードは [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) に従います。例外は次のとおりです。最後の 2 つ以外は njson と共通です。
+
+- リフレクションを使うため、C++26 で書きます。
+- 関数、定数、列挙子の名前は、標準ライブラリに倣います(`parse`、`read_only`)。列挙子の名前は、利用者が入力する文字にもなります。
+- ファイルの拡張子は `.hpp` と `.cpp`、内部用の名前空間は `detail`、1 行は 120 文字までです。
+- 対応する型に `std::filesystem::path` があります。
+- `consteval` 関数の中で `throw` を使います。文章付きのコンパイルエラーになるだけで、実行されることはありません。
 
 ```sh
 cmake --build build -t format        # ソースを整形する

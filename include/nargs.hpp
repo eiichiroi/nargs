@@ -29,18 +29,20 @@
 //   - Never exits and never throws, except for what the standard library throws itself (such as out of memory).
 //   - Mistakes in the struct, such as two options with the same name, are compile errors.
 //   - When an option is given twice, the last one wins.
-#pragma once
+#ifndef NARGS_NARGS_HPP_
+#define NARGS_NARGS_HPP_
 
 #ifndef __cpp_impl_reflection
 #error "nargs needs C++26 reflection: use GCC 16 or later with -std=c++26 -freflection"
 #endif
 
+#include <stddef.h>
+#include <stdio.h>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <concepts>
-#include <cstddef>
-#include <cstdio>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -59,34 +61,34 @@ namespace nargs {
 
 // Why there are no arguments to work with. A request for --help counts as one too, with an exit_code of 0.
 struct Error {
-    int exit_code = 2;    // 0 for --help, 2 for a mistake in the arguments
-    std::string message;  // the help, or what was wrong
+  int exit_code = 2;    // 0 for --help, 2 for a mistake in the arguments
+  std::string message;  // the help, or what was wrong
 
-    // Writes the message to stdout for --help and to stderr otherwise. Returns exit_code, ready to return from main.
-    int print() const {
-        std::fputs((message + '\n').c_str(), exit_code == 0 ? stdout : stderr);
-        return exit_code;
-    }
+  // Writes the message to stdout for --help and to stderr otherwise. Returns exit_code, ready to return from main.
+  int print() const {
+    fputs((message + '\n').c_str(), exit_code == 0 ? stdout : stderr);
+    return exit_code;
+  }
 };
 
 // ───────────────────────────── Annotations ─────────────────────────────
 
 // Describes a member in the help. On the struct itself, describes the whole program.
 struct Help {
-    const char* text;
-    consteval Help(std::string_view s) : text(std::define_static_string(s)) {}
+  const char* text;
+  consteval Help(std::string_view s) : text(std::define_static_string(s)) {}
 };
 
 // Adds a short name, such as -n
 struct Short {
-    char letter;
-    consteval explicit Short(char c) : letter(c) {}
+  char letter;
+  consteval explicit Short(char c) : letter(c) {}
 };
 
 // Sets the name on the command line, for names that C++ does not allow. Works on members and enumerators.
 struct Name {
-    const char* text;
-    consteval Name(std::string_view s) : text(std::define_static_string(s)) {}
+  const char* text;
+  consteval Name(std::string_view s) : text(std::define_static_string(s)) {}
 };
 
 // Makes a member an argument without a name
@@ -100,8 +102,8 @@ namespace detail {
 // Whether T is some Template<...>, for example is_specialization<T>(^^std::vector)
 template <class T>
 consteval bool is_specialization(std::meta::info template_info) {
-    constexpr std::meta::info type = std::meta::dealias(^^T);
-    return std::meta::has_template_arguments(type) && std::meta::template_of(type) == template_info;
+  constexpr std::meta::info type = std::meta::dealias(^^T);
+  return std::meta::has_template_arguments(type) && std::meta::template_of(type) == template_info;
 }
 
 template <class T>
@@ -121,12 +123,12 @@ concept Value = Integer<T> || std::floating_point<T> || Enum<T> || Path<T> || st
 // Type of one value: T itself, or what an optional or a vector holds
 template <class T>
 struct ValueOf {
-    using type = T;
+  using type = T;
 };
 template <class T>
-    requires Optional<T> || Vector<T>
+  requires Optional<T> || Vector<T>
 struct ValueOf<T> {
-    using type = typename T::value_type;
+  using type = typename T::value_type;
 };
 
 template <std::meta::info Member>
@@ -146,90 +148,91 @@ inline constexpr bool is_required = !is_flag<Member> && !is_repeated<Member> && 
 
 template <class Note>
 consteval std::optional<Note> annotation(std::meta::info entity) {
-    const auto notes = std::meta::annotations_of_with_type(entity, ^^Note);
-    return notes.empty() ? std::nullopt : std::optional(std::meta::extract<Note>(notes[0]));
+  const auto notes = std::meta::annotations_of_with_type(entity, ^^Note);
+  return notes.empty() ? std::nullopt : std::optional(std::meta::extract<Note>(notes[0]));
 }
 
 consteval bool is_positional(std::meta::info member) { return annotation<Positional>(member).has_value(); }
 
 consteval char short_name(std::meta::info member) {
-    const auto note = annotation<Short>(member);
-    return note ? note->letter : '\0';
+  const auto note = annotation<Short>(member);
+  return note ? note->letter : '\0';
 }
 
 consteval std::string_view help_text(std::meta::info entity) {
-    const auto note = annotation<Help>(entity);
-    return note ? note->text : "";
+  const auto note = annotation<Help>(entity);
+  return note ? note->text : "";
 }
 
 // Name of a member or an enumerator on the command line: max_turns becomes max-turns
 consteval std::string_view cli_name(std::meta::info entity) {
-    if (const auto note = annotation<Name>(entity)) return note->text;
-    std::string name(std::meta::identifier_of(entity));
-    std::ranges::replace(name, '_', '-');
-    return std::define_static_string(name);
+  if (const auto note = annotation<Name>(entity)) return note->text;
+  std::string name(std::meta::identifier_of(entity));
+  std::ranges::replace(name, '_', '-');
+  return std::define_static_string(name);
 }
 
 // Name that turns a flag off: verbose becomes no-verbose
 consteval std::string_view negated_name(std::meta::info member) {
-    std::string name = "no-";
-    name.append_range(cli_name(member));  // GCC 16 with -fsanitize=undefined rejects std::string(cli_name(member))
-    return std::define_static_string(name);
+  std::string name = "no-";
+  name.append_range(cli_name(member));  // GCC 16 with -fsanitize=undefined rejects std::string(cli_name(member))
+  return std::define_static_string(name);
 }
 
 consteval bool has_duplicates(std::vector<std::string_view> names) {
-    std::ranges::sort(names);
-    return std::ranges::adjacent_find(names) != names.end();
+  std::ranges::sort(names);
+  return std::ranges::adjacent_find(names) != names.end();
 }
 
 // Members of the struct, as a static array that template for can iterate.
 // Mistakes in the struct are found here. A throw is a compile error too, because this only runs at compile time.
 template <class T>
 consteval auto members() {
-    constexpr auto access = std::meta::access_context::unchecked();
-    static_assert(std::meta::bases_of(^^T, access).empty(), "nargs: base classes are not supported");
-    static constexpr auto all = std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access));
+  constexpr auto access = std::meta::access_context::unchecked();
+  static_assert(std::meta::bases_of(^^T, access).empty(), "nargs: base classes are not supported");
+  static constexpr auto all = std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access));
 
-    std::vector<std::string_view> names = {"help"};
-    std::string letters;
-    bool optional_seen = false, repeated_seen = false;
-    template for (constexpr auto m : all) {
-        constexpr std::string_view name = cli_name(m);
-        static_assert(is_flag<m> || Value<MemberValue<m>>, "nargs: this type of member is not supported");
-        static_assert(!name.empty() && name[0] != '-' && !name.contains('='), "nargs: this name cannot be used");
-        if constexpr (is_positional(m)) {
-            static_assert(!is_flag<m>, "nargs: a bool cannot be positional");
-            static_assert(!annotation<Short>(m), "nargs: a positional argument cannot have a short name");
-            if (repeated_seen) throw "nargs: a positional vector takes all the rest, so it must be the last one";
-            if (is_required<m> && optional_seen) throw "nargs: a required positional cannot follow an optional one";
-            optional_seen |= !is_required<m>;
-            repeated_seen |= is_repeated<m>;
-        } else {
-            names.push_back(name);
-            if constexpr (is_flag<m>) names.push_back(negated_name(m));
-            if constexpr (constexpr auto note = annotation<Short>(m)) {
-                static_assert(note->letter > ' ' && note->letter < 0x7F && note->letter != '-',
-                              "nargs: this letter cannot be a short name");
-                if (letters.contains(note->letter)) throw "nargs: two options have the same short name";
-                letters += note->letter;
-            }
-        }
+  std::vector<std::string_view> names = {"help"};
+  std::string letters;
+  bool optional_seen = false;
+  bool repeated_seen = false;
+  template for (constexpr auto m : all) {
+    constexpr std::string_view name = cli_name(m);
+    static_assert(is_flag<m> || Value<MemberValue<m>>, "nargs: this type of member is not supported");
+    static_assert(!name.empty() && name[0] != '-' && !name.contains('='), "nargs: this name cannot be used");
+    if constexpr (is_positional(m)) {
+      static_assert(!is_flag<m>, "nargs: a bool cannot be positional");
+      static_assert(!annotation<Short>(m), "nargs: a positional argument cannot have a short name");
+      if (repeated_seen) throw "nargs: a positional vector takes all the rest, so it must be the last one";
+      if (is_required<m> && optional_seen) throw "nargs: a required positional cannot follow an optional one";
+      optional_seen |= !is_required<m>;
+      repeated_seen |= is_repeated<m>;
+    } else {
+      names.push_back(name);
+      if constexpr (is_flag<m>) names.push_back(negated_name(m));
+      if constexpr (constexpr auto note = annotation<Short>(m)) {
+        static_assert(note->letter > ' ' && note->letter < 0x7F && note->letter != '-',
+                      "nargs: this letter cannot be a short name");
+        if (letters.contains(note->letter)) throw "nargs: two options have the same short name";
+        letters += note->letter;
+      }
     }
-    if (has_duplicates(names)) throw "nargs: two options have the same name (help and no-<flag> are taken)";
-    return all;
+  }
+  if (has_duplicates(names)) throw "nargs: two options have the same name (help and no-<flag> are taken)";
+  return all;
 }
 
 template <Enum E>
 consteval auto enumerators() {
-    static constexpr auto all = std::define_static_array(std::meta::enumerators_of(^^E));
-    static_assert(!has_duplicates(all | std::views::transform(cli_name) | std::ranges::to<std::vector>()),
-                  "nargs: two enumerators have the same name");
-    return all;
+  static constexpr auto all = std::define_static_array(std::meta::enumerators_of(^^E));
+  static_assert(!has_duplicates(all | std::views::transform(cli_name) | std::ranges::to<std::vector>()),
+                "nargs: two enumerators have the same name");
+  return all;
 }
 
 template <class T>
 consteval bool has_short_name(char letter) {
-    return std::ranges::contains(members<T>(), letter, short_name);
+  return std::ranges::contains(members<T>(), letter, short_name);
 }
 
 // ───────────────────────────── Values <-> text ─────────────────────────────
@@ -237,284 +240,296 @@ consteval bool has_short_name(char letter) {
 // What the help and the errors call a type. An enum is the list of its names, as in fast|slow.
 template <Value V>
 std::string type_name() {
-    if constexpr (Enum<V>) {
-        std::string names;
-        template for (constexpr auto e : enumerators<V>()) {
-            if (!names.empty()) names += '|';
-            names += cli_name(e);
-        }
-        return names;
-    } else if constexpr (Integer<V>) {
-        return std::is_signed_v<V> ? "int" : "uint";
-    } else if constexpr (std::floating_point<V>) {
-        return "number";
-    } else {
-        return Path<V> ? "path" : "string";
+  if constexpr (Enum<V>) {
+    std::string names;
+    template for (constexpr auto e : enumerators<V>()) {
+      if (!names.empty()) names += '|';
+      names += cli_name(e);
     }
+    return names;
+  } else if constexpr (Integer<V>) {
+    return std::is_signed_v<V> ? "int" : "uint";
+  } else if constexpr (std::floating_point<V>) {
+    return "number";
+  } else {
+    return Path<V> ? "path" : "string";
+  }
 }
 
 // The error is what is wrong with the text
 template <Value V>
 std::expected<V, std::string> from_text(std::string_view text) {
-    if constexpr (Enum<V>) {
-        template for (constexpr auto e : enumerators<V>()) {
-            if (text == cli_name(e)) return [:e:];
-        }
-    } else if constexpr (std::is_arithmetic_v<V>) {
-        V number{};
-        const char* last = text.data() + text.size();
-        const auto [end, ec] = std::from_chars(text.data(), last, number);
-        if (end == last && ec == std::errc{}) return number;
-        if (end == last && ec == std::errc::result_out_of_range)
-            return std::unexpected(std::format("'{}' is out of range", text));
-    } else {
-        return V(text);
+  if constexpr (Enum<V>) {
+    template for (constexpr auto e : enumerators<V>()) {
+      if (text == cli_name(e)) return [:e:];
     }
-    return std::unexpected(std::format("expected {}, got '{}'", type_name<V>(), text));
+  } else if constexpr (std::is_arithmetic_v<V>) {
+    V number{};
+    const char* last = text.data() + text.size();
+    const auto [end, ec] = std::from_chars(text.data(), last, number);
+    if (end == last && ec == std::errc{}) return number;
+    if (end == last && ec == std::errc::result_out_of_range) {
+      return std::unexpected(std::format("'{}' is out of range", text));
+    }
+  } else {
+    return V(text);
+  }
+  return std::unexpected(std::format("expected {}, got '{}'", type_name<V>(), text));
 }
 
 // Default value for the help. Empty if there is nothing to show.
 template <class T>
 std::string to_text(const T& value) {
-    if constexpr (Optional<T>) {
-        return value ? detail::to_text(*value) : "";
-    } else if constexpr (Vector<T>) {
-        std::string list;
-        for (const auto& item : value) list += (list.empty() ? "" : " ") + detail::to_text(item);
-        return list;
-    } else if constexpr (Enum<T>) {
-        template for (constexpr auto e : enumerators<T>()) {
-            if (value == [:e:]) return std::string(cli_name(e));
-        }
-        return "";
-    } else if constexpr (Path<T>) {
-        return value.string();
-    } else {
-        return std::format("{}", value);
+  if constexpr (Optional<T>) {
+    return value ? detail::to_text(*value) : "";
+  } else if constexpr (Vector<T>) {
+    std::string list;
+    for (const auto& item : value) list += (list.empty() ? "" : " ") + detail::to_text(item);
+    return list;
+  } else if constexpr (Enum<T>) {
+    template for (constexpr auto e : enumerators<T>()) {
+      if (value == [:e:]) return std::string(cli_name(e));
     }
+    return "";
+  } else if constexpr (Path<T>) {
+    return value.string();
+  } else {
+    return std::format("{}", value);
+  }
 }
 
 // ───────────────────────────── Help ─────────────────────────────
 
 struct HelpRow {
-    std::string left, right;
+  std::string left;
+  std::string right;
 };
 
 // Lines up the right column. A left side that is too wide gets a line of its own.
 inline std::string format_rows(std::string_view title, const std::vector<HelpRow>& rows) {
-    constexpr std::size_t widest = 30;
-    std::size_t width = 0;
-    for (const auto& row : rows) {
-        if (row.left.size() <= widest) width = std::max(width, row.left.size());
+  constexpr size_t widest = 30;
+  size_t width = 0;
+  for (const auto& row : rows) {
+    if (row.left.size() <= widest) width = std::max(width, row.left.size());
+  }
+  std::string out = std::format("\n\n{}:", title);
+  for (const auto& [left, right] : rows) {
+    if (right.empty()) {
+      out += std::format("\n  {}", left);
+    } else if (left.size() <= width) {
+      out += std::format("\n  {:<{}}  {}", left, width, right);
+    } else {
+      out += std::format("\n  {}\n  {:<{}}  {}", left, "", width, right);
     }
-    std::string out = std::format("\n\n{}:", title);
-    for (const auto& [left, right] : rows) {
-        if (right.empty()) out += std::format("\n  {}", left);
-        else if (left.size() <= width) out += std::format("\n  {:<{}}  {}", left, width, right);
-        else out += std::format("\n  {}\n  {:<{}}  {}", left, "", width, right);
-    }
-    return out;
+  }
+  return out;
 }
 
 template <class T>
 std::string help(std::string_view program) {
-    const T defaults{};
-    std::string required, positionals;  // for the first line
-    std::vector<HelpRow> arguments, options;
+  const T defaults{};
+  std::string required;     // options for the first line
+  std::string positionals;  // arguments for the first line
+  std::vector<HelpRow> arguments;
+  std::vector<HelpRow> options;
 
-    template for (constexpr auto m : members<T>()) {
-        const std::string_view name = cli_name(m);
-        std::string right(help_text(m));
-        if constexpr (!is_flag<m>) {
-            const std::string value = is_required<m> ? "" : detail::to_text(defaults.[:m:]);
-            if (!value.empty()) right += std::format("{}(default: {})", right.empty() ? "" : " ", value);
-        }
-
-        if constexpr (is_positional(m)) {
-            const std::string left = std::format("<{}>{}", name, is_repeated<m> ? "..." : "");
-            positionals += is_required<m> ? " " + left : std::format(" [{}]", left);
-            arguments.push_back({left, right});
-        } else {
-            std::string option = std::format("--{}", name);
-            std::string letter = short_name(m) ? std::format("-{}, ", short_name(m)) : "    ";
-            if constexpr (!is_flag<m>) {
-                option += std::format(" <{}>", type_name<MemberValue<m>>());
-            } else if (defaults.[:m:]) {  // show the form that changes something. The short name would not.
-                option = std::format("--{}", negated_name(m));
-                letter = "    ";
-            }
-            if (is_required<m>) required += " " + option;
-            options.push_back({letter + option, right});
-        }
+  template for (constexpr auto m : members<T>()) {
+    const std::string_view name = cli_name(m);
+    std::string right(help_text(m));
+    if constexpr (!is_flag<m>) {
+      const std::string value = is_required<m> ? "" : detail::to_text(defaults.[:m:]);
+      if (!value.empty()) right += std::format("{}(default: {})", right.empty() ? "" : " ", value);
     }
-    options.push_back({has_short_name<T>('h') ? "    --help" : "-h, --help", "Show this help"});
 
-    std::string out = std::format("Usage: {}{} [options]{}", program, required, positionals);
-    if (!help_text(^^T).empty()) out += std::format("\n\n{}", help_text(^^T));
-    if (!arguments.empty()) out += format_rows("Arguments", arguments);
-    return out + format_rows("Options", options);
+    if constexpr (is_positional(m)) {
+      const std::string left = std::format("<{}>{}", name, is_repeated<m> ? "..." : "");
+      positionals += is_required<m> ? " " + left : std::format(" [{}]", left);
+      arguments.push_back({left, right});
+    } else {
+      std::string option = std::format("--{}", name);
+      std::string letter = short_name(m) ? std::format("-{}, ", short_name(m)) : "    ";
+      if constexpr (!is_flag<m>) {
+        option += std::format(" <{}>", type_name<MemberValue<m>>());
+      } else if (defaults.[:m:]) {  // show the form that changes something. The short name would not.
+        option = std::format("--{}", negated_name(m));
+        letter = "    ";
+      }
+      if (is_required<m>) required += " " + option;
+      options.push_back({letter + option, right});
+    }
+  }
+  options.push_back({has_short_name<T>('h') ? "    --help" : "-h, --help", "Show this help"});
+
+  std::string out = std::format("Usage: {}{} [options]{}", program, required, positionals);
+  if (!help_text(^^T).empty()) out += std::format("\n\n{}", help_text(^^T));
+  if (!arguments.empty()) out += format_rows("Arguments", arguments);
+  return out + format_rows("Options", options);
 }
 
 // ───────────────────────────── Parsing ─────────────────────────────
 
-// Each function returns true on success. On failure it fills in error and returns false, and callers just return.
+// Each function returns true on success. On failure it fills in error_ and returns false, and callers just return.
 template <class T>
 class Parser {
-public:
-    Parser(std::string_view program, std::span<const char* const> args) : program_(program), args_(args) {}
+ public:
+  Parser(std::string_view program, std::span<const char* const> args) : program_(program), args_(args) {}
 
-    T out{};
-    Error error;
+  std::expected<T, Error> parse() {
+    if (!parse_all()) return std::unexpected(std::move(error_));
+    return std::move(out_);
+  }
 
-    bool parse() {
-        bool options_ended = false;
-        while (next_ < args_.size()) {
-            const std::string_view arg = args_[next_++];
-            if (options_ended || arg == "-" || !arg.starts_with('-')) {
-                if (!parse_positional(arg)) return false;
-            } else if (arg == "--") {
-                options_ended = true;
-            } else if (arg.starts_with("--")) {
-                if (!parse_long(arg.substr(2))) return false;
-            } else {
-                if (!parse_short(arg.substr(1))) return false;
-            }
-        }
-        return check_required();
+ private:
+  bool parse_all() {
+    bool options_ended = false;
+    while (next_ < args_.size()) {
+      const std::string_view arg = args_[next_++];
+      if (options_ended || arg == "-" || !arg.starts_with('-')) {
+        if (!parse_positional(arg)) return false;
+      } else if (arg == "--") {
+        options_ended = true;
+      } else if (arg.starts_with("--")) {
+        if (!parse_long(arg.substr(2))) return false;
+      } else {
+        if (!parse_short(arg.substr(1))) return false;
+      }
     }
+    return check_required();
+  }
 
-private:
-    std::string_view program_;
-    std::span<const char* const> args_;
-    std::size_t next_ = 0;
-    std::array<bool, members<T>().size()> given_{};  // which members have a value from the command line
+  bool fail(std::string_view what) {
+    error_ = {2, std::format("{0}: {1}\nTry '{0} --help' for more information.", program_, what)};
+    return false;
+  }
+  bool show_help() {
+    error_ = {0, detail::help<T>(program_)};
+    return false;
+  }
 
-    bool fail(std::string_view what) {
-        error = {2, std::format("{0}: {1}\nTry '{0} --help' for more information.", program_, what)};
-        return false;
+  template <std::meta::info Member>
+  bool& given() {
+    constexpr auto index = std::ranges::find(members<T>(), Member) - members<T>().begin();
+    return given_[index];
+  }
+
+  template <std::meta::info Member>
+  bool store(std::string_view label, std::string_view text) {
+    auto value = from_text<MemberValue<Member>>(text);
+    if (!value) return fail(std::format("{}: {}", label, value.error()));
+    if constexpr (is_repeated<Member>) {
+      if (!given<Member>()) out_.[:Member:].clear();  // replaces the default, instead of adding to it
+      out_.[:Member:].push_back(std::move(*value));
+    } else {
+      out_.[:Member:] = std::move(*value);
     }
-    bool show_help() {
-        error = {0, detail::help<T>(program_)};
-        return false;
-    }
+    given<Member>() = true;
+    return true;
+  }
 
-    template <std::meta::info Member>
-    bool& given() {
-        constexpr auto index = std::ranges::find(members<T>(), Member) - members<T>().begin();
-        return given_[index];
-    }
+  // The value is either attached to the option or the next argument, even if that starts with '-'
+  template <std::meta::info Member>
+  bool store_option(std::string_view label, std::optional<std::string_view> attached) {
+    if (attached) return store<Member>(label, *attached);
+    if (next_ == args_.size()) return fail(std::format("{} needs a value", label));
+    return store<Member>(label, args_[next_++]);
+  }
 
-    template <std::meta::info Member>
-    bool store(std::string_view label, std::string_view text) {
-        auto value = from_text<MemberValue<Member>>(text);
-        if (!value) return fail(std::format("{}: {}", label, value.error()));
-        if constexpr (is_repeated<Member>) {
-            if (!given<Member>()) out.[:Member:].clear();  // replaces the default, instead of adding to it
-            out.[:Member:].push_back(std::move(*value));
-        } else {
-            out.[:Member:] = std::move(*value);
-        }
-        given<Member>() = true;
+  bool parse_positional(std::string_view arg) {
+    template for (constexpr auto m : members<T>()) {
+      if constexpr (is_positional(m)) {
+        if (is_repeated<m> || !given<m>()) return store<m>(std::format("<{}>", cli_name(m)), arg);
+      }
+    }
+    return fail(std::format("unexpected argument '{}'", arg));
+  }
+
+  // "name" or "name=value"
+  bool parse_long(std::string_view option) {
+    const std::string_view name = option.substr(0, option.find('='));
+    const std::string label = std::format("--{}", name);
+    std::optional<std::string_view> attached;
+    if (name.size() < option.size()) attached = option.substr(name.size() + 1);
+
+    template for (constexpr auto m : members<T>()) {
+      if constexpr (is_positional(m)) {
+        continue;
+      } else if constexpr (is_flag<m>) {
+        const bool on = name == cli_name(m);
+        if (!on && name != negated_name(m)) continue;
+        if (attached) return fail(std::format("{} takes no value", label));
+        out_.[:m:] = on;
         return true;
+      } else {
+        if (name == cli_name(m)) return store_option<m>(label, attached);
+      }
     }
+    if (name == "help") return show_help();
+    return fail(std::format("unknown option '{}'", label));
+  }
 
-    // The value is either attached to the option or the next argument, even if that starts with '-'
-    template <std::meta::info Member>
-    bool store_option(std::string_view label, std::optional<std::string_view> attached) {
-        if (attached) return store<Member>(label, *attached);
-        if (next_ == args_.size()) return fail(std::format("{} needs a value", label));
-        return store<Member>(label, args_[next_++]);
+  // "v", "vx" for two flags, or "n10" for an option with its value
+  bool parse_short(std::string_view letters) {
+    while (!letters.empty()) {
+      if (!parse_letter(letters)) return false;
     }
+    return true;
+  }
 
-    bool parse_positional(std::string_view arg) {
-        template for (constexpr auto m : members<T>()) {
-            if constexpr (is_positional(m)) {
-                if (is_repeated<m> || !given<m>()) return store<m>(std::format("<{}>", cli_name(m)), arg);
-            }
-        }
-        return fail(std::format("unexpected argument '{}'", arg));
-    }
+  // Removes what it used from the start of letters
+  bool parse_letter(std::string_view& letters) {
+    const char letter = letters[0];
+    const std::string label = std::format("-{}", letter);
+    const std::string_view rest = letters.substr(1);
 
-    // "name" or "name=value"
-    bool parse_long(std::string_view option) {
-        const std::string_view name = option.substr(0, option.find('='));
-        const std::string label = std::format("--{}", name);
-        std::optional<std::string_view> attached;
-        if (name.size() < option.size()) attached = option.substr(name.size() + 1);
-
-        template for (constexpr auto m : members<T>()) {
-            if constexpr (is_positional(m)) {
-                continue;
-            } else if constexpr (is_flag<m>) {
-                const bool on = name == cli_name(m);
-                if (!on && name != negated_name(m)) continue;
-                if (attached) return fail(std::format("{} takes no value", label));
-                out.[:m:] = on;
-                return true;
-            } else {
-                if (name == cli_name(m)) return store_option<m>(label, attached);
-            }
-        }
-        if (name == "help") return show_help();
-        return fail(std::format("unknown option '{}'", label));
-    }
-
-    // "v", "vx" for two flags, or "n10" for an option with its value
-    bool parse_short(std::string_view letters) {
-        while (!letters.empty()) {
-            if (!parse_letter(letters)) return false;
-        }
+    template for (constexpr auto m : members<T>()) {
+      if (short_name(m) != letter) continue;
+      if constexpr (is_flag<m>) {
+        out_.[:m:] = true;
+        letters = rest;
         return true;
+      } else if constexpr (!is_positional(m)) {
+        letters = {};
+        return store_option<m>(label, rest.empty() ? std::nullopt : std::optional(rest));
+      }
     }
+    if (letter == 'h') return show_help();
+    // Outside ASCII, one char is only a part of a character, so show all of them
+    const bool ascii = static_cast<unsigned char>(letter) < 0x80;
+    return fail(std::format("unknown option '-{}'", ascii ? letters.substr(0, 1) : letters));
+  }
 
-    // Removes what it used from the start of letters
-    bool parse_letter(std::string_view& letters) {
-        const char letter = letters[0];
-        const std::string label = std::format("-{}", letter);
-        const std::string_view rest = letters.substr(1);
-
-        template for (constexpr auto m : members<T>()) {
-            if (short_name(m) != letter) continue;
-            if constexpr (is_flag<m>) {
-                out.[:m:] = true;
-                letters = rest;
-                return true;
-            } else if constexpr (!is_positional(m)) {
-                letters = {};
-                return store_option<m>(label, rest.empty() ? std::nullopt : std::optional(rest));
-            }
-        }
-        if (letter == 'h') return show_help();
-        // Outside ASCII, one char is only a part of a character, so show all of them
-        const bool ascii = static_cast<unsigned char>(letter) < 0x80;
-        return fail(std::format("unknown option '-{}'", ascii ? letters.substr(0, 1) : letters));
+  bool check_required() {
+    template for (constexpr auto m : members<T>()) {
+      if (!is_required<m> || given<m>()) continue;
+      return fail(std::format(is_positional(m) ? "missing <{}>" : "missing --{}", cli_name(m)));
     }
+    return true;
+  }
 
-    bool check_required() {
-        template for (constexpr auto m : members<T>()) {
-            if (!is_required<m> || given<m>()) continue;
-            return fail(std::format(is_positional(m) ? "missing <{}>" : "missing --{}", cli_name(m)));
-        }
-        return true;
-    }
+  std::string_view program_;
+  std::span<const char* const> args_;
+  size_t next_ = 0;
+  std::array<bool, members<T>().size()> given_{};  // which members have a value from the command line
+  T out_{};
+  Error error_;
 };
 
 }  // namespace detail
 
 // Reads the arguments of main into a struct
 template <class T>
-    requires std::is_aggregate_v<T> && std::default_initializable<T>
+  requires std::is_aggregate_v<T> && std::default_initializable<T>
 std::expected<T, Error> parse(int argc, const char* const* argv) {
-    std::span<const char* const> args(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
-    std::string_view program = "program";
-    if (!args.empty()) {
-        program = args[0];
-        program.remove_prefix(program.rfind('/') + 1);  // all of it is kept if there is no '/'
-        args = args.subspan(1);
-    }
-    detail::Parser<T> parser(program, args);
-    if (!parser.parse()) return std::unexpected(std::move(parser.error));
-    return std::move(parser.out);
+  std::span<const char* const> args(argv, argc > 0 ? static_cast<size_t>(argc) : 0);
+  std::string_view program = "program";
+  if (!args.empty()) {
+    program = args[0];
+    program.remove_prefix(program.rfind('/') + 1);  // all of it is kept if there is no '/'
+    args = args.subspan(1);
+  }
+  return detail::Parser<T>(program, args).parse();
 }
 
 }  // namespace nargs
+
+#endif  // NARGS_NARGS_HPP_

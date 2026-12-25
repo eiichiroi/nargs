@@ -10,28 +10,28 @@
 enum class Mode { read_only, workspace_write };
 
 struct[[= nargs::Help("Run a coding agent in the current directory")]] Args {
-    [[ = nargs::positional, = nargs::Help("What to do") ]] std::string prompt;
-    [[ = nargs::positional, = nargs::Help("Files to read first") ]] std::vector<std::filesystem::path> files;
-    [[ = nargs::Short('m'), = nargs::Help("Model to use") ]] std::string model;
-    [[ = nargs::Short('t'), = nargs::Help("Most turns to run") ]] int max_turns = 20;
-    [[= nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
-    [[= nargs::Help("Log file")]] std::optional<std::filesystem::path> log;
-    [[ = nargs::Short('v'), = nargs::Help("Print every event") ]] bool verbose = false;
-    [[= nargs::Help("Print without colors")]] bool color = true;
+  [[ = nargs::positional, = nargs::Help("What to do") ]] std::string prompt;
+  [[ = nargs::positional, = nargs::Help("Files to read first") ]] std::vector<std::filesystem::path> files;
+  [[ = nargs::Short('m'), = nargs::Help("Model to use") ]] std::string model;
+  [[ = nargs::Short('t'), = nargs::Help("Most turns to run") ]] int max_turns = 20;
+  [[= nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
+  [[= nargs::Help("Log file")]] std::optional<std::filesystem::path> log;
+  [[ = nargs::Short('v'), = nargs::Help("Print every event") ]] bool verbose = false;
+  [[= nargs::Help("Print without colors")]] bool color = true;
 };
 
 int main(int argc, char** argv) {
-    const auto args = nargs::parse<Args>(argc, argv);
-    if (!args) return args.error().print();
+  const auto args = nargs::parse<Args>(argc, argv);
+  if (!args) return args.error().print();
 
-    // Checks beyond the type of a value are plain code
-    if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at least 1"}.print();
+  // Checks beyond the type of a value are plain code
+  if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at least 1"}.print();
 
-    std::println("prompt:    {}", args->prompt);
-    for (const auto& file : args->files) std::println("file:      {}", file.string());
-    std::println("model:     {}", args->model);
-    std::println("max turns: {}", args->max_turns);
-    std::println("mode:      {}", args->mode == Mode::read_only ? "read only" : "workspace write");
-    if (args->log) std::println("log:       {}", args->log->string());
-    std::println("verbose:   {}, color: {}", args->verbose, args->color);
+  std::println("prompt:    {}", args->prompt);
+  for (const auto& file : args->files) std::println("file:      {}", file.string());
+  std::println("model:     {}", args->model);
+  std::println("max turns: {}", args->max_turns);
+  std::println("mode:      {}", args->mode == Mode::read_only ? "read only" : "workspace write");
+  if (args->log) std::println("log:       {}", args->log->string());
+  std::println("verbose:   {}, color: {}", args->verbose, args->color);
 }
