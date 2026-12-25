@@ -107,6 +107,14 @@ agent: --mode: expected read-only|workspace-write, got 'all'
 Try 'agent --help' for more information.
 ```
 
+A long option that does not exist gets a suggestion if a similar one does. It is never used in its place.
+
+```console
+$ agent "fix the bug" --modle opus
+agent: unknown option '--modle', did you mean '--model'?
+Try 'agent --help' for more information.
+```
+
 Checks beyond the type of a value are plain code after `parse`, and can be reported the same way:
 
 ```cpp
@@ -119,7 +127,7 @@ positional argument after an optional one. The message says what is wrong.
 ### Limitations
 
 - No subcommands, environment variables, configuration files or shell completion.
-- No abbreviations: `--verb` is not `--verbose`.
+- No abbreviations: `--verb` is an error that suggests `--verbose`.
 - Base classes and nested structs are not supported.
 - `--no-verbose` works for every flag, but the help shows it only for flags that are on by default.
 - Clang does not compile it, because it does not support C++26 reflection.

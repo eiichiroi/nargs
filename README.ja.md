@@ -102,6 +102,14 @@ agent: --mode: expected read-only|workspace-write, got 'all'
 Try 'agent --help' for more information.
 ```
 
+存在しない長いオプションには、似た名前があれば候補を出します。候補に置き換えて実行することはありません。
+
+```console
+$ agent "fix the bug" --modle opus
+agent: unknown option '--modle', did you mean '--model'?
+Try 'agent --help' for more information.
+```
+
 型だけでは表せない検査は、`parse` の後に普通のコードで書きます。エラーも同じ形で出せます。
 
 ```cpp
@@ -113,7 +121,7 @@ if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at l
 ### 制限
 
 - サブコマンド、環境変数、設定ファイル、シェル補完には対応していません。
-- 省略形は使えません。`--verb` は `--verbose` とみなされません。
+- 省略形は使えません。`--verb` はエラーになり、候補として `--verbose` を出します。
 - 基底クラスと、入れ子の構造体には対応していません。
 - `--no-verbose` の形はすべてのフラグで使えますが、ヘルプに出るのは、既定で有効なフラグだけです。
 - Clang は C++26 のリフレクションに未対応のため、コンパイルできません。

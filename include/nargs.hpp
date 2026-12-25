@@ -196,16 +196,32 @@ consteval bool has_duplicates(std::vector<std::string_view> names) {
   return std::ranges::adjacent_find(names) != names.end();
 }
 
-// Members of the struct, as a static array that template for can iterate.
+// Members of the struct, as a static array that template for can iterate
+template <class T>
+consteval auto unchecked_members() {
+  constexpr auto access = std::meta::access_context::unchecked();
+  static_assert(std::meta::bases_of(^^T, access).empty(), "nargs: base classes are not supported");
+  return std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access));
+}
+
+// Every name that can follow "--"
+template <class T>
+constexpr std::vector<std::string_view> long_names() {
+  std::vector<std::string_view> names;
+  template for (constexpr auto m : unchecked_members<T>()) {
+    if constexpr (!is_positional(m)) names.push_back(cli_name(m));
+    if constexpr (is_flag<m>) names.push_back(negated_name(m));
+  }
+  names.push_back("help");
+  if (annotation<Version>(^^T)) names.push_back("version");
+  return names;
+}
+
+// Same as unchecked_members, for use everywhere else.
 // Mistakes in the struct are found here. A throw is a compile error too, because this only runs at compile time.
 template <class T>
 consteval auto members() {
-  constexpr auto access = std::meta::access_context::unchecked();
-  static_assert(std::meta::bases_of(^^T, access).empty(), "nargs: base classes are not supported");
-  static constexpr auto all = std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access));
-
-  std::vector<std::string_view> names = {"help"};
-  if (annotation<Version>(^^T)) names.push_back("version");
+  static constexpr auto all = unchecked_members<T>();
   std::string letters;
   bool optional_seen = false;
   bool repeated_seen = false;
@@ -224,8 +240,6 @@ consteval auto members() {
       optional_seen |= !is_required<m>;
       repeated_seen |= is_repeated<m>;
     } else {
-      names.push_back(name);
-      if constexpr (is_flag<m>) names.push_back(negated_name(m));
       if constexpr (constexpr auto note = annotation<Short>(m)) {
         static_assert(note->letter > ' ' && note->letter < 0x7F && note->letter != '-',
                       "nargs: this letter cannot be a short name");
@@ -234,7 +248,9 @@ consteval auto members() {
       }
     }
   }
-  if (has_duplicates(names)) throw "nargs: two options have the same name (nargs adds help, version and no-<flag>)";
+  if (has_duplicates(long_names<T>())) {
+    throw "nargs: two options have the same name (nargs adds help, version and no-<flag>)";
+  }
   return all;
 }
 
@@ -384,6 +400,45 @@ std::string help(std::string_view program) {
   return out + format_rows("Options", options);
 }
 
+// ───────────────────────────── Suggestions ─────────────────────────────
+
+// How many characters to add, remove, replace or swap with the next one to get from a to b
+inline size_t edit_distance(std::string_view a, std::string_view b) {
+  // d[i][k] is the distance between the first i characters of a and the first k of b
+  std::vector d(a.size() + 1, std::vector<size_t>(b.size() + 1));
+  for (size_t i = 0; i <= a.size(); ++i) {
+    for (size_t k = 0; k <= b.size(); ++k) {
+      if (i == 0 || k == 0) {
+        d[i][k] = i + k;
+        continue;
+      }
+      d[i][k] = std::min({d[i - 1][k] + 1, d[i][k - 1] + 1, d[i - 1][k - 1] + (a[i - 1] != b[k - 1])});
+      const bool swapped = i > 1 && k > 1 && a[i - 1] == b[k - 2] && a[i - 2] == b[k - 1];
+      if (swapped) d[i][k] = std::min(d[i][k], d[i - 2][k - 2] + 1);
+    }
+  }
+  return d[a.size()][b.size()];
+}
+
+// The name that was probably meant: the only one that starts with the text, or else the closest one.
+// Empty if more than a third of the characters differ.
+inline std::string_view closest_name(std::string_view text, const std::vector<std::string_view>& names) {
+  if (text.empty()) return "";
+  const auto starts_with_text = [&](std::string_view name) { return name.starts_with(text); };
+  if (std::ranges::count_if(names, starts_with_text) == 1) return *std::ranges::find_if(names, starts_with_text);
+
+  std::string_view closest;
+  size_t closest_distance = text.size();
+  for (std::string_view name : names) {
+    const size_t distance = edit_distance(text, name);
+    if (distance <= std::max(text.size(), name.size()) / 3 && distance < closest_distance) {
+      closest = name;
+      closest_distance = distance;
+    }
+  }
+  return closest;
+}
+
 // ───────────────────────────── Parsing ─────────────────────────────
 
 // Each function returns true on success. On failure it fills in error_ and returns false, and callers just return.
@@ -489,7 +544,10 @@ class Parser {
     }
     if (name == "help") return show_help();
     if (name == "version" && annotation<Version>(^^T)) return show_version();
-    return fail(std::format("unknown option '{}'", label));
+
+    const std::string_view closest = closest_name(name, long_names<T>());
+    if (closest.empty()) return fail(std::format("unknown option '{}'", label));
+    return fail(std::format("unknown option '{}', did you mean '--{}'?", label, closest));
   }
 
   // "v", "vx" for two flags, or "n10" for an option with its value
