@@ -69,6 +69,14 @@ struct Args {
 struct Args {
   [[= nargs::Version("1.0")]] int x;
 };
+#elif defined(VALUE_NAME_ON_FLAG)
+struct Args {
+  [[= nargs::ValueName("x")]] bool x;
+};
+#elif defined(VALUE_NAME_ON_POSITIONAL)
+struct Args {
+  [[ = nargs::positional, = nargs::ValueName("x") ]] int x;
+};
 #elif defined(POSITIONAL_BOOL)
 struct Args {
   [[= nargs::positional]] bool x;
