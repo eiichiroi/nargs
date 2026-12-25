@@ -130,6 +130,13 @@ ctest --test-dir build --output-on-failure
 
 コミットの前に clang-format(18 以降)で整形してください。スタイルは `.clang-format` にあります。
 
+```sh
+cmake --build build -t format        # ソースを整形する
+cmake --build build -t format-check  # 確認だけ行い、未整形があれば失敗する
+```
+
+これらのターゲットは、CMake の設定時に clang-format が見つかった場合だけ作られます。
+
 コードは [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) に従います。例外は次のとおりです。最後の 2 つ以外は njson と共通です。
 
 - リフレクションを使うため、C++26 で書きます。
@@ -137,13 +144,6 @@ ctest --test-dir build --output-on-failure
 - ファイルの拡張子は `.hpp` と `.cpp`、内部用の名前空間は `detail`、1 行は 120 文字までです。
 - 対応する型に `std::filesystem::path` があります。
 - `consteval` 関数の中で `throw` を使います。文章付きのコンパイルエラーになるだけで、実行されることはありません。
-
-```sh
-cmake --build build -t format        # ソースを整形する
-cmake --build build -t format-check  # 確認だけ行い、未整形があれば失敗する
-```
-
-これらのターゲットは、CMake の設定時に clang-format が見つかった場合だけ作られます。
 
 ## ほかの CMake プロジェクトから使う
 

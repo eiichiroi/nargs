@@ -137,6 +137,13 @@ downloaded otherwise. To run some of the tests, use `build/nargs_test --gtest_fi
 
 Run clang-format 18 or later before committing. The style is in `.clang-format`.
 
+```sh
+cmake --build build -t format        # format the sources
+cmake --build build -t format-check  # only check, fails if anything needs formatting
+```
+
+These targets exist when clang-format is found while configuring.
+
 The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html), with these exceptions,
 which njson shares apart from the last two:
 
@@ -146,13 +153,6 @@ which njson shares apart from the last two:
 - Files end in `.hpp` and `.cpp`, internals are in `detail`, and lines may have 120 columns.
 - `std::filesystem::path` is one of the supported types.
 - `throw` appears in `consteval` functions, where it is a compile error with a message and never runs.
-
-```sh
-cmake --build build -t format        # format the sources
-cmake --build build -t format-check  # only check, fails if anything needs formatting
-```
-
-These targets exist when clang-format is found while configuring.
 
 ## Use from another CMake project
 
