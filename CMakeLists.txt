@@ -47,6 +47,32 @@ if(NARGS_BUILD_TESTS)
   target_compile_options(nargs_test PRIVATE -Wall -Wextra)
   gtest_discover_tests(nargs_test)
 
+  # Each case in compile_errors.cpp has to fail with its own message.
+  function(nargs_compile_error case message)
+    add_test(NAME CompileError.${case}
+             COMMAND ${CMAKE_CXX_COMPILER} -std=c++26 -freflection -fsyntax-only -D${case}
+                     -I${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/tests/compile_errors.cpp)
+    set_tests_properties(CompileError.${case} PROPERTIES PASS_REGULAR_EXPRESSION "error: [^\n]*nargs: ${message}")
+  endfunction()
+  nargs_compile_error(BASE_CLASS "base classes are not supported")
+  nargs_compile_error(NESTED_STRUCT "this type of member is not supported")
+  nargs_compile_error(CHAR_MEMBER "this type of member is not supported")
+  nargs_compile_error(OPTIONAL_BOOL "this type of member is not supported")
+  nargs_compile_error(VECTOR_OF_BOOL "this type of member is not supported")
+  nargs_compile_error(BAD_NAME "this name cannot be used")
+  nargs_compile_error(BAD_SHORT_NAME "this letter cannot be a short name")
+  nargs_compile_error(SAME_NAME "two options have the same name")
+  nargs_compile_error(SAME_NAME_AS_HELP "two options have the same name")
+  nargs_compile_error(SAME_NAME_AS_VERSION "two options have the same name")
+  nargs_compile_error(SAME_NAME_AS_NEGATED_FLAG "two options have the same name")
+  nargs_compile_error(SAME_SHORT_NAME "two options have the same short name")
+  nargs_compile_error(SAME_ENUMERATOR "two enumerators have the same name")
+  nargs_compile_error(VERSION_ON_MEMBER "the version belongs on the struct")
+  nargs_compile_error(POSITIONAL_BOOL "a bool cannot be positional")
+  nargs_compile_error(POSITIONAL_WITH_SHORT_NAME "a positional argument cannot have a short name")
+  nargs_compile_error(POSITIONAL_AFTER_VECTOR "a positional vector takes all the rest")
+  nargs_compile_error(REQUIRED_AFTER_OPTIONAL "a required positional cannot follow an optional one")
+
   # The example is built and run as a test to keep it working.
   add_executable(agent examples/agent.cpp)
   target_link_libraries(agent PRIVATE nargs::nargs)

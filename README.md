@@ -17,7 +17,7 @@ is kept to a minimum, so that the header can be read from top to bottom.
 
 enum class Mode { read_only, workspace_write };
 
-struct [[=nargs::Help("Run a coding agent in the current directory")]] Args {
+struct [[=nargs::Help("Run a coding agent in the current directory"), =nargs::Version("0.1.0")]] Args {
   [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
   [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
   [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
@@ -50,6 +50,7 @@ Options:
                          What tools may change (default: read-only)
   -v, --verbose          Print every event
   -h, --help             Show this help
+      --version          Show the version
 ```
 
 [`examples/agent.cpp`](examples/agent.cpp) is a longer version of this.
@@ -75,6 +76,7 @@ becomes `-`, in enumerators too.
 | Annotation | Effect |
 | --- | --- |
 | `nargs::Help("...")` | Describes a member, or the whole program when it is on the struct |
+| `nargs::Version("0.1.0")` | Adds `--version` to the program. Goes on the struct |
 | `nargs::Short('m')` | Adds a short name, `-m` |
 | `nargs::positional` | Takes an argument without a name. They are filled in order, and a `std::vector` takes all the rest |
 | `nargs::Name("class")` | Sets the name, for members and enumerators. Use it for names that C++ does not allow |
@@ -95,6 +97,7 @@ what to do. `print()` writes the message and returns the exit code:
 | Case | Written to | `exit_code` |
 | --- | --- | --- |
 | `--help` or `-h` | stdout | 0 |
+| `--version`, which writes `agent 0.1.0` | stdout | 0 |
 | A mistake in the arguments | stderr | 2 |
 
 ```console
@@ -110,7 +113,7 @@ if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at l
 ```
 
 Mistakes in the struct are compile errors: two options with the same name, a type that is not supported, or a required
-positional argument after an optional one.
+positional argument after an optional one. The message says what is wrong.
 
 ### Limitations
 

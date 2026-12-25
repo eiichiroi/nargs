@@ -59,12 +59,12 @@
 
 namespace nargs {
 
-// Why there are no arguments to work with. A request for --help counts as one too, with an exit_code of 0.
+// Why there are no arguments to work with. --help and --version count as one too, with an exit_code of 0.
 struct Error {
-  int exit_code = 2;    // 0 for --help, 2 for a mistake in the arguments
-  std::string message;  // the help, or what was wrong
+  int exit_code = 2;    // 0 for --help and --version, 2 for a mistake in the arguments
+  std::string message;  // the help, the version, or what was wrong
 
-  // Writes the message to stdout for --help and to stderr otherwise. Returns exit_code, ready to return from main.
+  // Writes the message to stdout if exit_code is 0, and to stderr otherwise. Returns exit_code, to return from main.
   int print() const {
     fputs((message + '\n').c_str(), exit_code == 0 ? stdout : stderr);
     return exit_code;
@@ -77,6 +77,12 @@ struct Error {
 struct Help {
   const char* text;
   consteval Help(std::string_view s) : text(std::define_static_string(s)) {}
+};
+
+// Adds --version to the program. Works on the struct itself.
+struct Version {
+  const char* text;
+  consteval Version(std::string_view s) : text(std::define_static_string(s)) {}
 };
 
 // Adds a short name, such as -n
@@ -193,6 +199,7 @@ consteval auto members() {
   static constexpr auto all = std::define_static_array(std::meta::nonstatic_data_members_of(^^T, access));
 
   std::vector<std::string_view> names = {"help"};
+  if (annotation<Version>(^^T)) names.push_back("version");
   std::string letters;
   bool optional_seen = false;
   bool repeated_seen = false;
@@ -200,6 +207,7 @@ consteval auto members() {
     constexpr std::string_view name = cli_name(m);
     static_assert(is_flag<m> || Value<MemberValue<m>>, "nargs: this type of member is not supported");
     static_assert(!name.empty() && name[0] != '-' && !name.contains('='), "nargs: this name cannot be used");
+    static_assert(!annotation<Version>(m), "nargs: the version belongs on the struct");
     if constexpr (is_positional(m)) {
       static_assert(!is_flag<m>, "nargs: a bool cannot be positional");
       static_assert(!annotation<Short>(m), "nargs: a positional argument cannot have a short name");
@@ -218,7 +226,7 @@ consteval auto members() {
       }
     }
   }
-  if (has_duplicates(names)) throw "nargs: two options have the same name (help and no-<flag> are taken)";
+  if (has_duplicates(names)) throw "nargs: two options have the same name (nargs adds help, version and no-<flag>)";
   return all;
 }
 
@@ -359,6 +367,7 @@ std::string help(std::string_view program) {
     }
   }
   options.push_back({has_short_name<T>('h') ? "    --help" : "-h, --help", "Show this help"});
+  if (annotation<Version>(^^T)) options.push_back({"    --version", "Show the version"});
 
   std::string out = std::format("Usage: {}{} [options]{}", program, required, positionals);
   if (!help_text(^^T).empty()) out += std::format("\n\n{}", help_text(^^T));
@@ -403,6 +412,12 @@ class Parser {
   }
   bool show_help() {
     error_ = {0, detail::help<T>(program_)};
+    return false;
+  }
+  bool show_version() {
+    if constexpr (constexpr auto version = annotation<Version>(^^T)) {
+      error_ = {0, std::format("{} {}", program_, version->text)};
+    }
     return false;
   }
 
@@ -464,6 +479,7 @@ class Parser {
       }
     }
     if (name == "help") return show_help();
+    if (name == "version" && annotation<Version>(^^T)) return show_version();
     return fail(std::format("unknown option '{}'", label));
   }
 
