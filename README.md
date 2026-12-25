@@ -122,7 +122,8 @@ if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at l
 ```
 
 Mistakes in the struct are compile errors: two options with the same name, a type that is not supported, or a required
-positional argument after an optional one. The message says what is wrong.
+positional argument after an optional one. The message names the member, as in
+`nargs: pid: -p is already used by port`.
 
 ### Limitations
 
@@ -157,14 +158,13 @@ cmake --build build -t format-check  # only check, fails if anything needs forma
 These targets exist when clang-format is found while configuring.
 
 The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html), with these exceptions,
-which njson shares apart from the last two:
+which njson shares apart from the last one:
 
 - C++26, because the library is built on reflection.
 - Functions, constants and enumerators are named as in the standard library (`parse`, `read_only`). The names of
   enumerators are also what users type.
 - Files end in `.hpp` and `.cpp`, internals are in `detail`, and lines may have 120 columns.
 - `std::filesystem::path` is one of the supported types.
-- `throw` appears in `consteval` functions, where it is a compile error with a message and never runs.
 
 ## Use from another CMake project
 

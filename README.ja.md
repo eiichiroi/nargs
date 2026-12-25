@@ -116,7 +116,7 @@ Try 'agent --help' for more information.
 if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at least 1"}.print();
 ```
 
-構造体の誤りはコンパイルエラーになります。同じ名前のオプションが 2 つある、対応していない型を使っている、省略できる位置引数の後に必須の位置引数がある、といった場合です。何が誤りかは、エラーの文章に出ます。
+構造体の誤りはコンパイルエラーになります。同じ名前のオプションが 2 つある、対応していない型を使っている、省略できる位置引数の後に必須の位置引数がある、といった場合です。エラーには、`nargs: pid: -p is already used by port` のように、どのメンバの何が誤りかが出ます。
 
 ### 制限
 
@@ -149,13 +149,12 @@ cmake --build build -t format-check  # 確認だけ行い、未整形があれ�
 
 これらのターゲットは、CMake の設定時に clang-format が見つかった場合だけ作られます。
 
-コードは [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) に従います。例外は次のとおりです。最後の 2 つ以外は njson と共通です。
+コードは [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html) に従います。例外は次のとおりです。最後の 1 つ以外は njson と共通です。
 
 - リフレクションを使うため、C++26 で書きます。
 - 関数、定数、列挙子の名前は、標準ライブラリに倣います(`parse`、`read_only`)。列挙子の名前は、利用者が入力する文字にもなります。
 - ファイルの拡張子は `.hpp` と `.cpp`、内部用の名前空間は `detail`、1 行は 120 文字までです。
 - 対応する型に `std::filesystem::path` があります。
-- `consteval` 関数の中で `throw` を使います。文章付きのコンパイルエラーになるだけで、実行されることはありません。
 
 ## ほかの CMake プロジェクトから使う
 
