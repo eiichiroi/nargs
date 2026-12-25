@@ -15,7 +15,7 @@
 
 enum class Mode { read_only, workspace_write };
 
-struct [[=nargs::Help("Run a coding agent in the current directory")]] Args {
+struct [[=nargs::Help("Run a coding agent in the current directory"), =nargs::Version("0.1.0")]] Args {
   [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
   [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
   [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
@@ -48,6 +48,7 @@ Options:
                          What tools may change (default: read-only)
   -v, --verbose          Print every event
   -h, --help             Show this help
+      --version          Show the version
 ```
 
 もう少し長い例が [`examples/agent.cpp`](examples/agent.cpp) にあります。
@@ -72,6 +73,7 @@ Options:
 | 注釈 | 効果 |
 | --- | --- |
 | `nargs::Help("...")` | メンバの説明。構造体に付けると、プログラム全体の説明になる |
+| `nargs::Version("0.1.0")` | プログラムに `--version` を足す。構造体に付ける |
 | `nargs::Short('m')` | 短い名前 `-m` を足す |
 | `nargs::positional` | 名前なしで渡す引数にする。順番に埋まり、`std::vector` は残りをすべて受け取る |
 | `nargs::Name("class")` | メンバや列挙子の名前を指定する。C++ で使えない名前に使う |
@@ -90,6 +92,7 @@ Options:
 | 場合 | 出力先 | `exit_code` |
 | --- | --- | --- |
 | `--help` または `-h` | 標準出力 | 0 |
+| `--version`(`agent 0.1.0` と出力) | 標準出力 | 0 |
 | 引数の誤り | 標準エラー出力 | 2 |
 
 ```console
@@ -104,7 +107,7 @@ Try 'agent --help' for more information.
 if (args->max_turns < 1) return nargs::Error{2, "agent: --max-turns must be at least 1"}.print();
 ```
 
-構造体の誤りはコンパイルエラーになります。同じ名前のオプションが 2 つある、対応していない型を使っている、省略できる位置引数の後に必須の位置引数がある、といった場合です。
+構造体の誤りはコンパイルエラーになります。同じ名前のオプションが 2 つある、対応していない型を使っている、省略できる位置引数の後に必須の位置引数がある、といった場合です。何が誤りかは、エラーの文章に出ます。
 
 ### 制限
 

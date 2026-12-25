@@ -9,7 +9,7 @@
 
 enum class Mode { read_only, workspace_write };
 
-struct[[= nargs::Help("Run a coding agent in the current directory")]] Args {
+struct[[ = nargs::Help("Run a coding agent in the current directory"), = nargs::Version("0.1.0") ]] Args {
   [[ = nargs::positional, = nargs::Help("What to do") ]] std::string prompt;
   [[ = nargs::positional, = nargs::Help("Files to read first") ]] std::vector<std::filesystem::path> files;
   [[ = nargs::Short('m'), = nargs::Help("Model to use") ]] std::string model;

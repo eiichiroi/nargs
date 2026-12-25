@@ -276,6 +276,36 @@ TEST(Help, WinsOverMissingArguments) {
   EXPECT_EQ(error<Everything>({"--bogus", "--help"}), "unknown option '--bogus'");  // the first one counts
 }
 
+// ── Version ──
+struct[[= nargs::Version("1.2.3")]] Versioned {
+  std::string model;
+};
+
+TEST(Version, Text) {
+  const auto result = parse<Versioned>({"--version"});  // wins over the missing --model
+  ASSERT_FALSE(result);
+  EXPECT_EQ(result.error().exit_code, 0);
+  EXPECT_EQ(result.error().message, "app 1.2.3");
+}
+
+TEST(Version, IsInTheHelp) {
+  EXPECT_EQ(help<Versioned>(), R"(Usage: app --model <string> [options]
+
+Options:
+      --model <string>
+  -h, --help            Show this help
+      --version         Show the version)");
+}
+
+struct OwnVersion {
+  int version = 1;
+};
+
+TEST(Version, OnlyWithTheAnnotation) {
+  EXPECT_EQ(error<Server>({"--version"}), "unknown option '--version'");
+  EXPECT_EQ(parse<OwnVersion>({"--version", "2"})->version, 2);
+}
+
 struct OwnH {
   [[= nargs::Short('h')]] std::string host = "localhost";
 };
