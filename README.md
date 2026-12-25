@@ -18,17 +18,17 @@ is kept to a minimum, so that the header can be read from top to bottom.
 enum class Mode { read_only, workspace_write };
 
 struct [[=nargs::Help("Run a coding agent in the current directory")]] Args {
-    [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
-    [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
-    [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
-    [[=nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
-    [[=nargs::Short('v'), =nargs::Help("Print every event")]] bool verbose = false;
+  [[=nargs::positional, =nargs::Help("What to do")]] std::string prompt;
+  [[=nargs::Short('m'), =nargs::Help("Model to use")]] std::string model;
+  [[=nargs::Short('t'), =nargs::Help("Most turns to run")]] int max_turns = 20;
+  [[=nargs::Help("What tools may change")]] Mode mode = Mode::read_only;
+  [[=nargs::Short('v'), =nargs::Help("Print every event")]] bool verbose = false;
 };
 
 int main(int argc, char** argv) {
-    const auto args = nargs::parse<Args>(argc, argv);
-    if (!args) return args.error().print();
-    std::println("{} {}", args->model, args->max_turns);
+  const auto args = nargs::parse<Args>(argc, argv);
+  if (!args) return args.error().print();
+  std::println("{} {}", args->model, args->max_turns);
 }
 ```
 
@@ -143,6 +143,16 @@ cmake --build build -t format-check  # only check, fails if anything needs forma
 ```
 
 These targets exist when clang-format is found while configuring.
+
+The code follows the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html), with these exceptions,
+which njson shares apart from the last two:
+
+- C++26, because the library is built on reflection.
+- Functions, constants and enumerators are named as in the standard library (`parse`, `read_only`). The names of
+  enumerators are also what users type.
+- Files end in `.hpp` and `.cpp`, internals are in `detail`, and lines may have 120 columns.
+- `std::filesystem::path` is one of the supported types.
+- `throw` appears in `consteval` functions, where it is a compile error with a message and never runs.
 
 ## Use from another CMake project
 
